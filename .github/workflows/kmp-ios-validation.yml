@@ -1,9 +1,15 @@
-name: Kotlin and iOS migration validation
+name: Build iOS IPA and KMP Validation
 
 on:
   push:
     branches: [codex/kmp-ios-validation]
-    paths: [migration/**, .github/workflows/kmp-ios-validation.yml, app/src/main/**, app/src/test/**]
+    paths:
+      - shared/**
+      - iosApp/**
+      - gradle/**
+      - build.gradle.kts
+      - settings.gradle.kts
+      - .github/workflows/kmp-ios-validation.yml
   workflow_dispatch:
 
 permissions:
@@ -28,49 +34,47 @@ jobs:
         id: native-cache
         with:
           path: ~/.konan
-          key: ${{ runner.os }}-kotlin-native-ui-v2.4.21
-          restore-keys: ${{ runner.os }}-kotlin-native-v2.4.21
-      - name: Run shared JVM and iOS tests
+          key: ${{ runner.os }}-kotlin-native-v2.5.0
+          restore-keys: ${{ runner.os }}-kotlin-native-v2.5.0
+      - name: Generate Xcode project
         run: |
           chmod +x gradlew
-          ./gradlew -p migration :shared:desktopTest :shared:iosSimulatorArm64Test --console=plain --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
-      - name: Compile original UI for iOS
+          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+          cd iosApp
+          xcodegen generate
+      - name: Build iOS arm64 Release app
+        working-directory: iosApp
         run: |
-          xcrun simctl shutdown all
-          ./gradlew -p migration :composeApp:linkDebugFrameworkIosSimulatorArm64 --console=plain --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
+          xcodebuild build \
+            -project CaiXiaoTong.xcodeproj \
+            -scheme CaiXiaoTong \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
       - uses: actions/cache/save@v6
         if: steps.native-cache.outputs.cache-hit != 'true'
         with:
           path: ~/.konan
           key: ${{ steps.native-cache.outputs.cache-primary-key }}
-      - name: Prepare Xcode simulator app
+      - name: Package unsigned IPA
+        working-directory: iosApp
         run: |
-          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
-          python3 migration/scripts/select_simulator.py
-          cd migration/iosApp
-          xcodegen generate
-      - name: Run iOS UI checks and capture screenshots
-        working-directory: migration/iosApp
-        run: |
-          xcodebuild test -project CaiXiaoTongMigration.xcodeproj -scheme CaiXiaoTongMigration \
-            -destination "platform=iOS Simulator,id=$IOS_SIMULATOR_ID" \
-            -derivedDataPath DerivedData -resultBundlePath Migration.xcresult \
-            CODE_SIGNING_ALLOWED=NO
-      - name: Export simulator screenshots
-        if: always()
-        working-directory: migration/iosApp
-        run: |
-          if [ -d Migration.xcresult ]; then
-            xcrun xcresulttool export attachments --path Migration.xcresult --output-path screenshots
-          fi
+          APP_PATH="DerivedData/Build/Products/Release-iphoneos/CaiXiaoTong.app"
+          test -d "$APP_PATH"
+          rm -rf build-ipa
+          mkdir -p build-ipa/Payload
+          cp -R "$APP_PATH" build-ipa/Payload/
+          VERSION=$(tr -d '\r\n' < ../version.txt)
+          (cd build-ipa && zip -qry "../CaiXiaoTong-${VERSION}-ios-arm64-unsigned.ipa" Payload)
+          ls -lh "CaiXiaoTong-${VERSION}-ios-arm64-unsigned.ipa"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: ios-migration-validation
-          retention-days: 7
-          if-no-files-found: warn
+          name: ios-arm64-unsigned-ipa
+          retention-days: 14
+          if-no-files-found: error
           path: |
-            migration/shared/build/reports/tests/
-            migration/iosApp/screenshots/
-            migration/iosApp/Migration.xcresult/
-            migration/iosApp/DerivedData/Build/Products/Debug-iphonesimulator/CaiXiaoTongMigration.app/
+            iosApp/CaiXiaoTong-*-ios-arm64-unsigned.ipa

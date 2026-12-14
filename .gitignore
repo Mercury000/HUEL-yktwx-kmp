@@ -76,3 +76,8 @@ Desktop.ini
 /migration/iosApp/DerivedData/
 /migration/iosApp/*.xcresult/
 /migration/iosApp/screenshots/
+/iosApp/*.xcodeproj/
+/iosApp/Info.plist
+/iosApp/DerivedData/
+/iosApp/build-ipa/
+/iosApp/*.ipa

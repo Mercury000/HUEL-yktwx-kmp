@@ -37,11 +37,11 @@ import platform.UIKit.UIGraphicsEndImageContext
 import platform.UIKit.UIGraphicsGetImageFromCurrentImageContext
 import platform.UIKit.UIImage
 import platform.UIKit.UIImageJPEGRepresentation
-import platform.UIKit.UIImageOrientationUp
+import platform.UIKit.UIImageOrientation
 import platform.UIKit.UIImagePickerController
 import platform.UIKit.UIImagePickerControllerDelegateProtocol
 import platform.UIKit.UIImagePickerControllerOriginalImage
-import platform.UIKit.UIImagePickerControllerSourceTypePhotoLibrary
+import platform.UIKit.UIImagePickerControllerSourceType
 import platform.UIKit.UILabel
 import platform.UIKit.UINavigationControllerDelegateProtocol
 import platform.UIKit.UISceneActivationStateForegroundActive
@@ -179,7 +179,7 @@ actual fun platformScreenshotReminder(active: Boolean, onScreenshot: () -> Unit)
 
 @OptIn(ExperimentalForeignApi::class)
 private fun normalizeImageOrientation(image: UIImage): UIImage {
-    if (image.imageOrientation == UIImageOrientationUp) return image
+    if (image.imageOrientation == UIImageOrientation.UIImageOrientationUp) return image
     val (w, h) = image.size.useContents { width to height }
     if (w <= 0.0 || h <= 0.0) return image
     UIGraphicsBeginImageContextWithOptions(CGSizeMake(w, h), false, image.scale)
@@ -230,11 +230,11 @@ actual fun platformRememberPhotoPicker(onPicked: (String?) -> Unit): () -> Boole
     }
     return {
         val presenter = topViewController()
-        if (presenter == null || !UIImagePickerController.isSourceTypeAvailable(UIImagePickerControllerSourceTypePhotoLibrary)) {
+        if (presenter == null || !UIImagePickerController.isSourceTypeAvailable(UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypePhotoLibrary)) {
             false
         } else {
             val picker = UIImagePickerController().apply {
-                sourceType = UIImagePickerControllerSourceTypePhotoLibrary
+                sourceType = UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypePhotoLibrary
                 allowsEditing = false
                 delegate = pickerDelegate
             }

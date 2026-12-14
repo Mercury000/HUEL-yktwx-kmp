@@ -27,9 +27,7 @@ import com.mercury.yktwx.ui.UsageConsent
 import com.mercury.yktwx.ui.YktApp
 import platform.Foundation.NSURL
 import platform.UIKit.UIApplication
-import platform.UIKit.UIUserInterfaceStyleDark
-import platform.UIKit.UIUserInterfaceStyleLight
-import platform.UIKit.UIUserInterfaceStyleUnspecified
+import platform.UIKit.UIUserInterfaceStyle
 import platform.UIKit.UIViewController
 import platform.UIKit.UIWindow
 import platform.UIKit.UIWindowScene
@@ -51,9 +49,9 @@ private class IosAlipayAvailability {
 
 private fun applyWindowInterfaceStyle(themeMode: Int) {
     val style = when (themeMode) {
-        1 -> UIUserInterfaceStyleLight
-        2 -> UIUserInterfaceStyleDark
-        else -> UIUserInterfaceStyleUnspecified
+        1 -> UIUserInterfaceStyle.UIUserInterfaceStyleLight
+        2 -> UIUserInterfaceStyle.UIUserInterfaceStyleDark
+        else -> UIUserInterfaceStyle.UIUserInterfaceStyleUnspecified
     }
     UIApplication.sharedApplication.connectedScenes.forEach { scene ->
         val windowScene = scene as? UIWindowScene ?: return@forEach
@@ -194,13 +192,13 @@ private fun IosRootHost(
     }
 
     LaunchedEffect(consent.accepted, consent.setupPending, updateState.required) {
-        paymentModel.initialize(preview = false)
+        paymentModel.initialize(false)
         modelsInitialized = true
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
             analytics.resume(container.context, consent.accepted, false)
         }
         if (businessAllowed()) {
-            billModel.initialize(preview = false)
+            billModel.initialize(false)
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                 startBusiness()
             }

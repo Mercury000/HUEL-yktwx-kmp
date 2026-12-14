@@ -193,7 +193,7 @@ private class IosKeychainStore(
         }
     }
 
-    override fun clear() = lock.withLock {
+    override fun clear(): Unit = lock.withLock {
         val query = CFDictionaryCreateMutable(
             null,
             2,
@@ -210,6 +210,7 @@ private class IosKeychainStore(
             serviceRef?.let { CFRelease(it) }
         }
         runCatching { dirs.fileSystem.delete(fallbackPath, mustExist = false) }
+        Unit
     }
 
     private fun readFallbackMap(): Map<String, String> = runCatching {
@@ -237,65 +238,6 @@ actual fun createSecureKeyValueStore(
     dirs = createAppDirectories(context),
     storageName = storageName,
 )
-            val nsString = NSString.create(string = value)
-            val data = nsString.dataUsingEncoding(NSUTF8StringEncoding) ?: return false
-            val query = CFDictionaryCreateMutable(null, 5, null, null) ?: return false
-            val serviceRef = CFBridgingRetain(serviceName)
-            val accountRef = CFBridgingRetain(key)
-            val dataRef = CFBridgingRetain(data)
-            try {
-                CFDictionaryAddValue(query, kSecClass, kSecClassGenericPassword)
-                CFDictionaryAddValue(query, kSecAttrService, serviceRef)
-                CFDictionaryAddValue(query, kSecAttrAccount, accountRef)
-                CFDictionaryAddValue(query, kSecValueData, dataRef)
-                CFDictionaryAddValue(query, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
-                val status = SecItemAdd(query, null)
-                if (status != errSecSuccess) return false
-            } finally {
-                CFRelease(query)
-                serviceRef?.let { CFRelease(it) }
-                accountRef?.let { CFRelease(it) }
-                dataRef?.let { CFRelease(it) }
-            }
-        }
-        return true
-    }
-
-    override fun remove(key: String) {
-        val query = CFDictionaryCreateMutable(null, 3, null, null) ?: return
-        val serviceRef = CFBridgingRetain(serviceName)
-        val accountRef = CFBridgingRetain(key)
-        try {
-            CFDictionaryAddValue(query, kSecClass, kSecClassGenericPassword)
-            CFDictionaryAddValue(query, kSecAttrService, serviceRef)
-            CFDictionaryAddValue(query, kSecAttrAccount, accountRef)
-            SecItemDelete(query)
-        } finally {
-            CFRelease(query)
-            serviceRef?.let { CFRelease(it) }
-            accountRef?.let { CFRelease(it) }
-        }
-    }
-
-    override fun clear() {
-        val query = CFDictionaryCreateMutable(null, 2, null, null) ?: return
-        val serviceRef = CFBridgingRetain(serviceName)
-        try {
-            CFDictionaryAddValue(query, kSecClass, kSecClassGenericPassword)
-            CFDictionaryAddValue(query, kSecAttrService, serviceRef)
-            SecItemDelete(query)
-        } finally {
-            CFRelease(query)
-            serviceRef?.let { CFRelease(it) }
-        }
-    }
-}
-
-actual fun createSecureKeyValueStore(
-    context: PlatformContext,
-    storageName: String,
-    keyAlias: String,
-): SecureKeyValueStore = IosKeychainStore("com.mercury.yktwx.$storageName")
 
 actual fun createAppDirectories(context: PlatformContext): AppDirectories = object : AppDirectories {
     private val appSupport: String =

@@ -52,7 +52,7 @@ targets:
         basedOnDependencyAnalysis: false
         script: |
           cd "$SRCROOT/.."
-          ./gradlew :shared:embedAndSignAppleFrameworkForXcode --console=plain --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
+          ./gradlew :shared:embedAndSignAppleFrameworkForXcode --no-configuration-cache --console=plain --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
 schemes:
   CaiXiaoTong:
     build:

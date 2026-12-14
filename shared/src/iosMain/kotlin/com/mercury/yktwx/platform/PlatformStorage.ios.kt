@@ -54,6 +54,8 @@ actual class PlatformContext
 private class IosKeychainStore(
     private val serviceName: String,
 ) : SecureKeyValueStore {
+    override fun contains(key: String): Boolean = readString(key) != null
+
     override fun readString(key: String): String? = memScoped {
         val query = CFDictionaryCreateMutable(null, 5, null, null) ?: return null
         val serviceRef = CFBridgingRetain(serviceName)

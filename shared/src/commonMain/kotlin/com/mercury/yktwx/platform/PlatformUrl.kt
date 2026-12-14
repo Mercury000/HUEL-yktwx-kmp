@@ -19,6 +19,7 @@ data class ParsedUrl(
     val port: Int,
     val path: String,
     val rawQuery: String?,
+    val fragment: String?,
     val hasUserInfo: Boolean,
 ) {
     val isHttps: Boolean get() = scheme.equals("https", ignoreCase = true)
@@ -39,6 +40,7 @@ data class ParsedUrl(
             } else {
                 null
             }
+            val fragment = if (fragmentIndex >= 0) trimmed.substring(fragmentIndex + 1) else null
             val hasUser = !url.user.isNullOrEmpty() || !url.password.isNullOrEmpty() ||
                 trimmed.substringAfter("://", "").substringBefore('/').contains('@')
             return ParsedUrl(
@@ -48,6 +50,7 @@ data class ParsedUrl(
                 port = url.specifiedPort,
                 path = url.encodedPath,
                 rawQuery = rawQuery,
+                fragment = fragment,
                 hasUserInfo = hasUser,
             )
         }

@@ -7,6 +7,7 @@ import okio.Path
 expect class PlatformContext
 
 interface SecureKeyValueStore {
+    fun contains(key: String): Boolean
     fun readString(key: String): String?
     fun writeStrings(values: Map<String, String>): Boolean
     fun remove(key: String)

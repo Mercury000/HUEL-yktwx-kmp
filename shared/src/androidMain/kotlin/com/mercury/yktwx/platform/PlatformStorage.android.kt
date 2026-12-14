@@ -54,6 +54,9 @@ private class AndroidSecureKeyValueStore(
     }
 
     @Synchronized
+    override fun contains(key: String): Boolean = prefs.contains(key)
+
+    @Synchronized
     override fun readString(key: String): String? {
         val saved = prefs.getString(key, null) ?: return null
         return try {

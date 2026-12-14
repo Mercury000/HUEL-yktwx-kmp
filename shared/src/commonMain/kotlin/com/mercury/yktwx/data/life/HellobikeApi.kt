@@ -6,6 +6,7 @@ import com.mercury.yktwx.platform.HttpRequest
 import com.mercury.yktwx.platform.HttpTransport
 import com.mercury.yktwx.platform.PlatformDecimal
 import com.mercury.yktwx.platform.PlatformLock
+import com.mercury.yktwx.platform.withLock
 import com.mercury.yktwx.platform.base64MimeDecode
 import com.mercury.yktwx.platform.currentTimeMillis
 import com.mercury.yktwx.platform.decodeImageBitmap

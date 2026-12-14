@@ -132,6 +132,8 @@ kotlin {
             implementation(libs.ktor.client.okhttp)
             implementation(libs.coroutines.android)
             implementation(libs.okhttp)
+            implementation(libs.androidx.activity.compose)
+            implementation(libs.zxing.core)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)

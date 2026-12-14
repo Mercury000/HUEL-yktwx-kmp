@@ -57,6 +57,7 @@ val generateAppConfig = tasks.register("generateAppConfig") {
             package com.mercury.yktwx.platform
 
             object AppConfig {
+                const val APPLICATION_ID: String = "com.mercury.yktwx"
                 const val VERSION_NAME: String = ${ktLiteral(appVersionName)}
                 const val VERSION_CODE: Int = $appVersionCode
                 const val UPDATE_CHANNEL: String = ${ktLiteral(updateChannel)}

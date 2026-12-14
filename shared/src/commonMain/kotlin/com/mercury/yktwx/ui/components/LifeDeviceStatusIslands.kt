@@ -1,5 +1,6 @@
 package com.mercury.yktwx.ui.components
 
+import com.mercury.yktwx.platform.currentTimeMillis
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
@@ -52,7 +53,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun LifeDeviceStatusIslands(waterSessions: List<WaterSession>, laundrySessions: List<LaundrySession>,
     onOpenSession: (LifeFeature, String) -> Unit, onDismiss: (LifeFeature, String) -> Unit,
     settings: ThemeSettings, modifier: Modifier = Modifier, enabled: Boolean = true,
-    nowMillis: () -> Long = System::currentTimeMillis, additionalEntries: List<LifeDeviceStatusEntry> = emptyList(),
+    nowMillis: () -> Long = ::currentTimeMillis, additionalEntries: List<LifeDeviceStatusEntry> = emptyList(),
     sessionErrors: Map<String, String> = emptyMap(), routeForSession: (LifeFeature, String) -> NavKey? = { _, _ -> null }) {
     var now by remember { mutableLongStateOf(nowMillis()) }
     val latestClock by rememberUpdatedState(nowMillis)

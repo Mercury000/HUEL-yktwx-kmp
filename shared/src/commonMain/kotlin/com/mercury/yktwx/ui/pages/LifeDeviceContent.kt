@@ -1,5 +1,6 @@
 package com.mercury.yktwx.ui.pages
 
+import com.mercury.yktwx.platform.currentTimeMillis
 import com.mercury.yktwx.ui.components.AppCard as Card
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -48,7 +49,7 @@ internal fun LifeDeviceNoticeCard(title: String, detail: String?, tag: String, l
 @Composable
 internal fun LifeDeviceProgress(ended: Boolean, status: String, completion: String, detail: String,
     startedAt: Long?, endedAt: Long?, tag: String, caption: String, feeNote: String?,
-    nowMillis: () -> Long = System::currentTimeMillis) {
+    nowMillis: () -> Long = ::currentTimeMillis) {
     var now by remember(startedAt) { mutableLongStateOf(nowMillis()) }
     LaunchedEffect(ended, startedAt, nowMillis) {
         while (!ended) { now = nowMillis(); delay(1000) }

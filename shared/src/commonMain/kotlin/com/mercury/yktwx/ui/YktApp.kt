@@ -71,7 +71,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
@@ -130,7 +129,7 @@ fun YktApp(settings: ThemeSettings, viewModel: PaymentViewModel, billViewModel: 
             allowed = consent?.accepted == true && !state.preview && !LocalInspectionMode.current,
             channel = settings.updateChannel.value)
         val exitApp: () -> Unit = { onExit?.invoke() }
-        Scaffold(modifier = Modifier.semantics { testTagsAsResourceId = true }) {
+        Scaffold {
           AppearanceBackdropContent {
             if (!updateState.ready) {
                 PreferencesEntry(updateState.loadFailure, updateModel::retryLoading)

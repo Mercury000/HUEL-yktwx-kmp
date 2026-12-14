@@ -1,5 +1,6 @@
 package com.mercury.yktwx.data
 
+import com.mercury.yktwx.platform.PlatformLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,17 +22,18 @@ internal data class AccountDataState(
 
 /** Durable invalidation, independent of page creation, visibility and transient UI events. */
 internal class AccountDataChanges {
+    private val lock = PlatformLock()
     private val mutable = MutableStateFlow(AccountDataState())
     val state = mutable.asStateFlow()
     private var revision = 0L
 
-    @Synchronized fun reset(session: SessionState) {
+    fun reset(session: SessionState) = lock.withLock {
         val identity = session.username?.let { AccountIdentity(it, session.generation) }
         if (mutable.value.identity != identity) mutable.value = AccountDataState(identity)
     }
 
-    @Synchronized fun invalidate(identity: AccountIdentity?, resources: Set<AccountResource>) {
-        if (identity == null || identity != mutable.value.identity || resources.isEmpty()) return
+    fun invalidate(identity: AccountIdentity?, resources: Set<AccountResource>) = lock.withLock {
+        if (identity == null || identity != mutable.value.identity || resources.isEmpty()) return@withLock
         val version = ++revision
         mutable.value = mutable.value.copy(versions = mutable.value.versions + resources.associateWith { version })
     }

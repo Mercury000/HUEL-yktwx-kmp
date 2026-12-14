@@ -93,8 +93,8 @@ internal fun UpdatedText(
                 if (prefix.isNotEmpty()) Text(prefix, fontSize = fontSize, lineHeight = lineHeight, fontWeight = fontWeight, color = color)
                 val distance = with(LocalDensity.current) { 6.dp.roundToPx() }
                 AnimatedContent(targetState = text, modifier = Modifier.weight(1f, fill = false), transitionSpec = {
-                    val before = ReadNumberPattern.findAll(initialState).lastOrNull()?.value?.toBigDecimalOrNull()
-                    val after = ReadNumberPattern.findAll(targetState).lastOrNull()?.value?.toBigDecimalOrNull()
+                    val before = ReadNumberPattern.findAll(initialState).lastOrNull()?.value?.toDoubleOrNull()
+                    val after = ReadNumberPattern.findAll(targetState).lastOrNull()?.value?.toDoubleOrNull()
                     val direction = if (before != null && after != null && after < before) -1 else 1
                     val duration = ContentMotion.Number
                     val enter = fadeIn(tween(duration, easing = ContentMotion.Easing)) +

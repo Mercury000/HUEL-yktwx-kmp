@@ -1,5 +1,6 @@
 package com.mercury.yktwx.ui.pages
 
+import com.mercury.yktwx.platform.randomUuid
 import com.mercury.yktwx.ui.components.AppCard as Card
 import com.mercury.yktwx.ui.components.AppButton as Button
 import com.mercury.yktwx.ui.components.AppOverlayDialog as OverlayDialog
@@ -143,7 +144,7 @@ internal fun HallNeutralTabsPlaceholder() {
 
 private enum class RoomSheetPage { Rooms, Temporary, Add }
 
-private class RoomSheetSession(val initialPage: RoomSheetPage, val id: String = java.util.UUID.randomUUID().toString()) {
+private class RoomSheetSession(val initialPage: RoomSheetPage, val id: String = randomUuid()) {
     var page by mutableStateOf(initialPage)
     companion object {
         val Saver = listSaver<RoomSheetSession, String>(

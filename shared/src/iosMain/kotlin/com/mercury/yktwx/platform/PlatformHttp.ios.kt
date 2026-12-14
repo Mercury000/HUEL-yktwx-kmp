@@ -29,7 +29,6 @@ private class IosAppHttpClients : AppHttpClients {
             configureRequest {
                 setCachePolicy(NSURLRequestReloadIgnoringLocalCacheData)
                 setTimeoutInterval(timeoutSeconds)
-                setHTTPShouldHandleCookies(false)
             }
             configureSession {
                 setHTTPShouldSetCookies(false)
@@ -79,7 +78,7 @@ private class KtorIosTransport(
                     }
                 }.execute { response ->
                     val channel = response.bodyAsChannel()
-                    val packet = channel.readRemaining(limit = request.maxResponseBytes.toLong() + 1L)
+                    val packet = channel.readRemaining(request.maxResponseBytes.toLong() + 1L)
                     val bytes = packet.readByteArray()
                     val headerMap = LinkedHashMap<String, String>()
                     response.headers.forEach { key, values ->

@@ -1,5 +1,6 @@
 package com.mercury.yktwx.ui.components
 
+import com.mercury.yktwx.platform.monotonicMillis
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedVisibility
@@ -245,7 +246,7 @@ internal fun delayedSkeletonModifier(active: Boolean = true, enabled: Boolean = 
     var wasPainting by remember { mutableStateOf(false) }
     LaunchedEffect(painting, switching) {
         if (painting && !switching) {
-            val elapsed = startedAt?.let { android.os.SystemClock.uptimeMillis() - it } ?: 0L
+            val elapsed = startedAt?.let { monotonicMillis() - it } ?: 0L
             val remaining = (250L - elapsed).coerceAtLeast(0)
             // A new paint starts hidden; keeping the previous read's fully revealed
             // skeleton would flash it before this read's delay has elapsed.

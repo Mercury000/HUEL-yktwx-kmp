@@ -1,5 +1,6 @@
 package com.mercury.yktwx.ui.pages
 
+import com.mercury.yktwx.platform.currentTimeMillis
 import com.mercury.yktwx.ui.components.AppTextButton as TextButton
 import com.mercury.yktwx.ui.components.AppButton as Button
 import com.mercury.yktwx.ui.components.AppOverlayDialog as OverlayDialog
@@ -125,7 +126,7 @@ internal fun HellobikeSliderContent(slider: HellobikeSlider, offset: Int, onOffs
 
 @Composable
 internal fun HellobikeDevicePage(state: HellobikeUiState, settings: ThemeSettings, model: HellobikeViewModel,
-    active: Boolean, onScan: () -> Unit, onBack: () -> Unit, nowMillis: () -> Long = System::currentTimeMillis,
+    active: Boolean, onScan: () -> Unit, onBack: () -> Unit, nowMillis: () -> Long = ::currentTimeMillis,
     elapsedMillis: () -> Long = ::monotonicMillis) {
     val currentActive by rememberUpdatedState(active)
     DisposableEffect(model, active) { model.pageVisible(active); onDispose { model.pageVisible(false) } }

@@ -1,5 +1,6 @@
 package com.mercury.yktwx.ui.pages
 
+import com.mercury.yktwx.platform.currentTimeMillis
 import com.mercury.yktwx.ui.components.AppTextButton as TextButton
 import com.mercury.yktwx.ui.components.AppButton as Button
 import androidx.compose.foundation.Image
@@ -69,7 +70,7 @@ internal fun Hui798LoginSheet(state: Hui798UiState, model: Hui798ViewModel, acti
 
 @Composable
 internal fun Hui798DevicePage(state: Hui798UiState, settings: ThemeSettings, model: Hui798ViewModel,
-    active: Boolean, onScan: () -> Unit, onBack: () -> Unit, nowMillis: () -> Long = System::currentTimeMillis) {
+    active: Boolean, onScan: () -> Unit, onBack: () -> Unit, nowMillis: () -> Long = ::currentTimeMillis) {
     DisposableEffect(model, active) { model.pageVisible(active); onDispose { model.pageVisible(false) } }
     val phase = state.session?.phase ?: WaterPhase.Ready
     val querying = state.restoring || state.loadingDevice

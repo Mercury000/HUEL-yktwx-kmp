@@ -7,7 +7,8 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.useContents
 import kotlinx.cinterop.usePinned
 import platform.CoreGraphics.CGAffineTransformMakeScale
-import platform.CoreImage.CIContext
+import platform.CoreGraphics.CGRectMake
+import platform.CoreGraphics.CGSizeMake
 import platform.CoreImage.CIFilter
 import platform.CoreImage.filterWithName
 import platform.Foundation.NSData
@@ -15,6 +16,9 @@ import platform.Foundation.NSString
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.dataUsingEncoding
 import platform.Foundation.setValue
+import platform.UIKit.UIGraphicsBeginImageContextWithOptions
+import platform.UIKit.UIGraphicsEndImageContext
+import platform.UIKit.UIGraphicsGetImageFromCurrentImageContext
 import platform.UIKit.UIImage
 import platform.UIKit.UIImagePNGRepresentation
 import platform.posix.memcpy
@@ -39,10 +43,15 @@ internal actual fun renderPaymentCodeBitmap(
     val scaleX = width.toDouble() / extentW
     val scaleY = height.toDouble() / extentH
     val scaled = output.imageByApplyingTransform(CGAffineTransformMakeScale(scaleX, scaleY))
-    val context = CIContext.contextWithOptions(null)
-    val cgImage = context.createCGImage(scaled, fromRect = scaled.extent) ?: return null
-    val uiImage = UIImage.imageWithCGImage(cgImage)
-    val pngData: NSData = UIImagePNGRepresentation(uiImage) ?: return null
+    val ciUiImage = UIImage.imageWithCIImage(scaled)
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(width.toDouble(), height.toDouble()), false, 1.0)
+    val rendered = try {
+        ciUiImage.drawInRect(CGRectMake(0.0, 0.0, width.toDouble(), height.toDouble()))
+        UIGraphicsGetImageFromCurrentImageContext()
+    } finally {
+        UIGraphicsEndImageContext()
+    } ?: return null
+    val pngData: NSData = UIImagePNGRepresentation(rendered) ?: return null
     val bytes = ByteArray(pngData.length.toInt())
     if (bytes.isNotEmpty()) {
         bytes.usePinned { pinned ->

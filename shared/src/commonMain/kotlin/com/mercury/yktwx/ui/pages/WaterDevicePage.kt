@@ -1,5 +1,6 @@
 package com.mercury.yktwx.ui.pages
 
+import com.mercury.yktwx.platform.currentTimeMillis
 import com.mercury.yktwx.ui.components.AppCard as Card
 import com.mercury.yktwx.ui.components.AppButton as Button
 import androidx.compose.animation.*
@@ -68,7 +69,7 @@ private data class WaterDevicePresentation(val state: WaterDeviceUiState, val pa
 @Composable
 internal fun WaterDevicePage(state: WaterDeviceUiState, settings: ThemeSettings, active: Boolean,
     primaryAction: WaterDeviceAction, scanAction: WaterDeviceAction, refreshAction: WaterDeviceAction,
-    onBack: () -> Unit, footerNote: String, nowMillis: () -> Long = System::currentTimeMillis,
+    onBack: () -> Unit, footerNote: String, nowMillis: () -> Long = ::currentTimeMillis,
     loginAction: WaterDeviceAction? = null, retryAction: WaterDeviceAction? = null, showRescan: Boolean = false,
     feedbackIdentity: Any? = state.provider to state.deviceId,
     primaryReadsState: Boolean = primaryAction == retryAction,
@@ -243,7 +244,7 @@ private fun waterDuration(millis: Long): String {
 
 @Composable
 internal fun LifeWaterProgress(phase: WaterPhase, startedAt: Long?, endedAt: Long?, action: String, tag: String,
-    nowMillis: () -> Long = System::currentTimeMillis) {
+    nowMillis: () -> Long = ::currentTimeMillis) {
     LifeDeviceProgress(phase == WaterPhase.Ended, if (phase == WaterPhase.Stopping) "正在结束" else "${action}中",
         "${action}已结束", "设备已结束本次${action}", startedAt, endedAt, tag, "本地参考计时", "费用以实际扣款记录为准", nowMillis)
 }

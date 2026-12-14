@@ -1,5 +1,6 @@
 package com.mercury.yktwx.ui.pages
 
+import com.mercury.yktwx.platform.currentTimeMillis
 import com.mercury.yktwx.ui.components.AppCard as Card
 import com.mercury.yktwx.ui.components.AppTextButton as TextButton
 import com.mercury.yktwx.ui.components.AppIconButton as IconButton
@@ -66,7 +67,7 @@ fun PaymentPage(state: PaymentUiState, settings: ThemeSettings, bottomPadding: D
     waterSessions: List<WaterSession> = emptyList(), laundrySessions: List<LaundrySession> = emptyList(),
     onOpenLifeSession: (LifeFeature, String) -> Unit = { _, _ -> },
     onDismissLifeSession: (LifeFeature, String) -> Unit = { _, _ -> },
-    lifeNowMillis: () -> Long = System::currentTimeMillis,
+    lifeNowMillis: () -> Long = ::currentTimeMillis,
     onHui798Login: () -> Unit = {},
     additionalLifeEntries: List<LifeDeviceStatusEntry> = emptyList(),
     onHellobikeLogin: () -> Unit = {},

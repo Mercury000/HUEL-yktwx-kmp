@@ -4,6 +4,7 @@ import com.mercury.yktwx.platform.HttpBody
 import com.mercury.yktwx.platform.HttpRequest
 import com.mercury.yktwx.platform.HttpTransport
 import com.mercury.yktwx.platform.ParsedUrl
+import com.mercury.yktwx.platform.currentTimeMillis
 import com.mercury.yktwx.platform.PlatformIoException
 import com.mercury.yktwx.platform.base64Encode
 import kotlinx.serialization.json.*
@@ -94,7 +95,7 @@ class YktApi(
         val token = response.stringOrDefault("access_token")
         if (token.isBlank() || token.any { it <= ' ' || it >= '\u007f' }) throw YktException("登录凭证异常")
         val lifetime = response.longOrDefault("expires_in").coerceIn(1, 31_536_000)
-        return Session(token, System.currentTimeMillis() + lifetime * 1000)
+        return Session(token, currentTimeMillis() + lifetime * 1000)
     }
     private suspend fun paymentAccountInfo(token: String): Pair<PaymentAccount, JsonObject> {
         val list = request("/berserker-app/ykt/tsm/codebarPayinfo", token = token).arrayValue("data")

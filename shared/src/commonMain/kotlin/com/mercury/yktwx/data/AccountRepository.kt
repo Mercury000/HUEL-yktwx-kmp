@@ -4,6 +4,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.concurrent.Volatile
 
 /** Reads share authenticated snapshots; session changes and non-replayable operations stay exclusive. */
 class AccountRepository internal constructor(private val service: YktService, private val vault: Vault, private val rechargeService: RechargeService, private val feeService: FeeService, private val cardService: CardService, private val profileService: ProfileService, private val displayCache: DisplayCache? = null, private val readNow: () -> Long = ReadCachePolicy::now,

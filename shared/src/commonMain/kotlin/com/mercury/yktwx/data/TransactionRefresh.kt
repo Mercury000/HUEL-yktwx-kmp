@@ -32,7 +32,7 @@ internal class TransactionRefresh(
         var updated: Boolean = false,
         var failed: Boolean = false,
     )
-    private val endpoints = LinkedHashMap<String, Endpoint>(16, .75f, true)
+    private val endpoints = LinkedHashMap<String, Endpoint>()
     private var retries = 0
     private var visible = false
     private var timer: Job? = null

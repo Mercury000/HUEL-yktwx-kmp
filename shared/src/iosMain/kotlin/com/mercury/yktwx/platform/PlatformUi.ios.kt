@@ -107,8 +107,8 @@ actual fun platformRememberUpdateLauncher(
     onAuthReturned: () -> Unit,
     onInstallReturned: (Int) -> Unit,
 ): Pair<(PlatformIntent) -> Unit, (PlatformIntent) -> Unit> {
-    return ({ intent -> platformOpenUrl(PlatformContext(), intent.url) }) to
-        ({ intent -> platformOpenUrl(PlatformContext(), intent.url) })
+    return ({ intent: PlatformIntent -> platformOpenUrl(PlatformContext(), intent.url) }) to
+        ({ intent: PlatformIntent -> platformOpenUrl(PlatformContext(), intent.url) })
 }
 
 @Composable

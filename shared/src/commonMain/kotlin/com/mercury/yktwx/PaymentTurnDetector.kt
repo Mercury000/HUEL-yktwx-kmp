@@ -1,13 +1,14 @@
 package com.mercury.yktwx
 
 import kotlin.math.acos
+import kotlin.math.PI
 import kotlin.math.sqrt
 
 /** Recognizes a complete screen-away/screen-back cycle, independent of hand and rotation axis. */
 internal class PaymentTurnDetector {
     enum class Event { Started, Returned, Cancelled }
     private data class Direction(val x: Double, val y: Double, val z: Double) {
-        fun angle(other: Direction) = Math.toDegrees(acos((x * other.x + y * other.y + z * other.z).coerceIn(-1.0, 1.0)))
+        fun angle(other: Direction) = acos((x * other.x + y * other.y + z * other.z).coerceIn(-1.0, 1.0)) * (180.0 / PI)
     }
     private var reference: Direction? = null
     private var stableAnchor: Direction? = null

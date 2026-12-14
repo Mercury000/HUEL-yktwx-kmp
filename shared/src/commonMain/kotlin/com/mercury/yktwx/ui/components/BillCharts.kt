@@ -51,8 +51,8 @@ internal fun DailyBillChart(
     val grid = MiuixTheme.colorScheme.dividerLine
     val surface = MiuixTheme.colorScheme.surface
     val summary = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val displayed = rememberChartValues(points.associate { it.date to it.amountCents.toDouble() }).toSortedMap()
-    val chartPoints = displayed.entries.toList()
+    val displayed = rememberChartValues(points.associate { it.date to it.amountCents.toDouble() })
+    val chartPoints = displayed.entries.sortedBy { it.key }
     val chartMax = displayed.values.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
     val max = points.maxOfOrNull { it.amountCents } ?: 0L
     var selectedDay by rememberSaveable(mode) { mutableStateOf<Long?>(null) }

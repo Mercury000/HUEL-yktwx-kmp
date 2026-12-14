@@ -83,7 +83,8 @@ class DormRoom(
 }
 
 internal fun physicalLabel(name: String) = name.replace(Regex("(照明|空调|水表|电表)(?=\\s*(?:·|$))"), "").trim()
-internal fun familyHouseholdKey(binding: FeeRoomBinding) = binding.names.toSortedMap().map { (key, name) -> key to physicalLabel(name) }
+internal fun familyHouseholdKey(binding: FeeRoomBinding) =
+    binding.names.entries.sortedBy { it.key }.map { (key, name) -> key to physicalLabel(name) }
 
 /** Family water and electricity are one hall entry; each meter keeps its own official target. */
 internal fun mergeFamilyRooms(rooms: List<DormRoom>): List<DormRoom> {

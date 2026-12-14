@@ -1,5 +1,6 @@
 package com.mercury.yktwx.ui.pages
 
+import com.mercury.yktwx.platform.currentTimeMillis
 import com.mercury.yktwx.ui.components.AppBackIcon
 import com.mercury.yktwx.ui.components.AppCard as Card
 import com.mercury.yktwx.ui.components.AppTextButton as TextButton
@@ -102,7 +103,7 @@ internal fun LifeAccountLoginSheet(show: Boolean, title: String, tag: String, on
 /** Shared page container, spacing and device presentation for both features. */
 @Composable
 internal fun LifeDevicePage(state: LifeDevicesUiState, settings: ThemeSettings, model: LifeDevicesViewModel,
-    active: Boolean, onBack: () -> Unit, nowMillis: () -> Long = System::currentTimeMillis,
+    active: Boolean, onBack: () -> Unit, nowMillis: () -> Long = ::currentTimeMillis,
     onRequestScan: () -> Unit = model::scan,
     onScanned: (String) -> Unit = model::scanned, recognitionStartAllowed: Boolean = true,
     onManualScanned: (DeviceScanRoute) -> Unit = { onScanned(it.code) }) {

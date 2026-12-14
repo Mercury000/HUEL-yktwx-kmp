@@ -5,6 +5,7 @@ import com.mercury.yktwx.platform.HttpBody
 import com.mercury.yktwx.platform.HttpRequest
 import com.mercury.yktwx.platform.HttpTransport
 import com.mercury.yktwx.platform.PlatformDecimal
+import com.mercury.yktwx.platform.PlatformLock
 import com.mercury.yktwx.platform.base64MimeDecode
 import com.mercury.yktwx.platform.currentTimeMillis
 import com.mercury.yktwx.platform.decodeImageBitmap
@@ -126,14 +127,15 @@ class HellobikeApi internal constructor(
     private val clientIp: () -> String = { "" },
 ) : HellobikeService {
     private val loginSsid by lazy { ssid() }
+    private val returnLock = PlatformLock()
     private var lastReturnOrder: String? = null
     private var lastReturnOperation: Int? = null
-    @Synchronized private fun firstReturnOperation(account: HellobikeAccount, order: String, operation: Int): Int {
+    private fun firstReturnOperation(account: HellobikeAccount, order: String, operation: Int): Int = returnLock.withLock {
         val key = "${account.userGuid}:$order"
         if (lastReturnOrder != key) { lastReturnOrder = key; lastReturnOperation = null }
         val first = if (lastReturnOperation != null && lastReturnOperation != operation) 1 else 0
         lastReturnOperation = operation
-        return first
+        first
     }
     private suspend fun request(action: String, fields: JsonObject): JsonObject {
         val body = fields.withField("action", action)

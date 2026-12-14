@@ -1,5 +1,6 @@
 package com.mercury.yktwx.data
 
+import com.mercury.yktwx.platform.PlatformLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** Account-scoped successful values and single-flight reads; a page never owns another page's job. */
 internal class SharedReadStore(scope: CoroutineScope) {
+    private val lock = PlatformLock()
     private val scope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
     data class Snapshot<T>(val value: T?, val readAt: Long, val pending: Boolean, val error: Throwable?) {
         fun fresh(now: Long = ReadCachePolicy.now()) = !pending && error == null && ReadCachePolicy.isFresh(readAt, now)
@@ -30,12 +32,12 @@ internal class SharedReadStore(scope: CoroutineScope) {
         var flight: Flight? = null
     }
     private var identity: AccountIdentity? = null
-    private val entries = LinkedHashMap<String, Entry>(16, .75f, true)
+    private val entries = LinkedHashMap<String, Entry>()
     private val mutableRevision = MutableStateFlow(0L)
     val revision = mutableRevision.asStateFlow()
 
-    @Synchronized fun reset(owner: AccountIdentity?) {
-        if (owner == identity) return
+    fun reset(owner: AccountIdentity?) = lock.withLock {
+        if (owner == identity) return@withLock
         entries.values.forEach { it.flight?.job?.cancel() }
         entries.clear()
         identity = owner
@@ -57,15 +59,15 @@ internal class SharedReadStore(scope: CoroutineScope) {
     }
 
     @Suppress("UNCHECKED_CAST")
-    @Synchronized fun <T> snapshot(owner: AccountIdentity?, key: String, stamp: Long): Snapshot<T> {
-        if (owner == null || owner != identity) return Snapshot(null, 0, false, null)
+    fun <T> snapshot(owner: AccountIdentity?, key: String, stamp: Long): Snapshot<T> = lock.withLock {
+        if (owner == null || owner != identity) return@withLock Snapshot(null, 0, false, null)
         val entry = entry(key, stamp)
-        return Snapshot(entry.value as T?, entry.readAt, entry.pending || entry.error != null && entry.stamp != 0L, entry.error)
+        Snapshot(entry.value as T?, entry.readAt, entry.pending || entry.error != null && entry.stamp != 0L, entry.error)
     }
 
     /** A server-confirmed result from another endpoint supersedes an older concurrent read. */
-    @Synchronized fun <T : Any> put(owner: AccountIdentity?, key: String, stamp: Long, value: T, readAt: Long) {
-        if (owner == null || owner != identity) return
+    fun <T : Any> put(owner: AccountIdentity?, key: String, stamp: Long, value: T, readAt: Long) = lock.withLock {
+        if (owner == null || owner != identity) return@withLock
         val entry = entry(key, stamp)
         entry.value = value
         entry.valueRevision++
@@ -79,22 +81,28 @@ internal class SharedReadStore(scope: CoroutineScope) {
     suspend fun <T : Any> read(owner: AccountIdentity, key: String, stamp: Long, force: Boolean,
         now: () -> Long = ReadCachePolicy::now, currentStamp: () -> Long = { stamp }, waitForChange: Boolean = true, load: suspend () -> T): T {
         currentCoroutineContext().ensureActive()
-        val flight: Flight
-        synchronized(this) {
+        var cachedValue: T? = null
+        val flight: Flight? = lock.withLock {
             if (identity != owner) throw CancellationException("Account changed")
             val entry = entry(key, stamp)
-            if (!force && !entry.pending && entry.error == null && ReadCachePolicy.isFresh(entry.readAt, now()))
-                entry.value?.let { return it as T }
-            flight = entry.flight ?: Flight(scope.async(start = CoroutineStart.LAZY) { load() }, entry.valueRevision).also { entry.flight = it }
-            flight.readers++
+            if (!force && !entry.pending && entry.error == null && ReadCachePolicy.isFresh(entry.readAt, now())) {
+                entry.value?.let {
+                    cachedValue = it as T
+                    return@withLock null
+                }
+            }
+            val created = entry.flight ?: Flight(scope.async(start = CoroutineStart.LAZY) { load() }, entry.valueRevision).also { entry.flight = it }
+            created.readers++
+            created
         }
+        if (flight == null) return cachedValue!!
         try {
             val value = flight.job.await() as T
             if (currentStamp() != stamp) throw CancellationException("Resource invalidated")
-            synchronized(this) {
+            val superseded: T? = lock.withLock {
                 val entry = entries[key]
                 if (identity == owner && entry?.flight === flight && entry.stamp == stamp) {
-                    if (entry.valueRevision != flight.valueRevision && entry.value != null) return entry.value as T
+                    if (entry.valueRevision != flight.valueRevision && entry.value != null) return@withLock entry.value as T
                     if (!waitForChange) entry.pending = false
                     if (entry.pending) {
                         if (entry.baseline != null && entry.baseline != value) entry.pending = false
@@ -105,17 +113,19 @@ internal class SharedReadStore(scope: CoroutineScope) {
                     entry.readAt = if (entry.pending) 0L else now()
                     mutableRevision.value++
                 }
+                null
             }
+            if (superseded != null) return superseded
             return value
         } catch (e: Exception) {
-            if (e !is CancellationException) synchronized(this) {
+            if (e !is CancellationException) lock.withLock {
                 entries[key]?.takeIf { identity == owner && it.flight === flight && it.stamp == stamp }?.let {
                     it.error = e; it.readAt = 0L; mutableRevision.value++
                 }
             }
             throw e
         } finally {
-            synchronized(this) {
+            lock.withLock {
                 flight.readers--
                 if (flight.readers == 0) {
                     if (entries[key]?.flight === flight) entries[key]?.flight = null

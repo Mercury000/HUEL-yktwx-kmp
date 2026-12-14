@@ -53,7 +53,7 @@ class HallViewModel internal constructor(
     private fun digest(value: String) = sha256Hex(value)
     private fun displayKey() = digest(owner) + ".selection"
     private fun targetKey(project: FeeProject, binding: FeeRoomBinding) = digest(project.id + "\n" +
-        binding.selections.toSortedMap().entries.joinToString("\n") { (key, value) -> "$key:$value" })
+        binding.selections.entries.sortedBy { it.key }.joinToString("\n") { (key, value) -> "$key:$value" })
     private fun rememberedRoomIndex(rooms: List<DormRoom>) = rooms.indexOfFirst { room ->
         room.bindings.any { targetKey(it.project, it.binding) in lastSelectedTargets }
     }

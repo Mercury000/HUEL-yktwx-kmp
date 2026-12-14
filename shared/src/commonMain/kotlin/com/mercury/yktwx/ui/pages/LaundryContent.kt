@@ -1,5 +1,6 @@
 package com.mercury.yktwx.ui.pages
 
+import com.mercury.yktwx.platform.currentTimeMillis
 import com.mercury.yktwx.ui.components.AppCard as Card
 import com.mercury.yktwx.ui.components.AppButton as Button
 import com.mercury.yktwx.ui.components.AppOverlayDialog as OverlayDialog
@@ -201,7 +202,7 @@ private fun laundryTime(millis: Long): String {
 
 @Composable
 internal fun LaundryActions(state: LifeDevicesUiState, model: LifeDevicesViewModel, active: Boolean, onBack: () -> Unit,
-    nowMillis: () -> Long = System::currentTimeMillis, retryFeedback: RetryFeedbackState? = null,
+    nowMillis: () -> Long = ::currentTimeMillis, retryFeedback: RetryFeedbackState? = null,
     onRequestScan: () -> Unit = model::scan) {
     val session = state.laundry
     val feedback = retryFeedback ?: rememberRetryFeedbackState(model.restorationOwner to (session?.sessionId ?: state.scannedSerial))
@@ -278,7 +279,7 @@ internal fun LaundryActions(state: LifeDevicesUiState, model: LifeDevicesViewMod
 
 @Composable
 internal fun LaundryPaymentSheet(show: Boolean, state: LifeDevicesUiState, model: LifeDevicesViewModel,
-    nowMillis: () -> Long = System::currentTimeMillis) {
+    nowMillis: () -> Long = ::currentTimeMillis) {
     val seconds = rememberLaundryPaymentSeconds(state.laundry, show, nowMillis)
     val closed = state.laundry?.phase == LaundryPhase.Closed
     val feedback = state.paymentFeedback
@@ -343,7 +344,7 @@ internal fun LaundryPaymentSheet(show: Boolean, state: LifeDevicesUiState, model
 
 @Composable
 private fun rememberLaundryPaymentSeconds(session: LaundrySession?, active: Boolean = true,
-    nowMillis: () -> Long = System::currentTimeMillis): Long? {
+    nowMillis: () -> Long = ::currentTimeMillis): Long? {
     val remaining by produceState(session?.paymentRemainingSeconds(nowMillis()), session, active, nowMillis) {
         do {
             value = session?.paymentRemainingSeconds(nowMillis())

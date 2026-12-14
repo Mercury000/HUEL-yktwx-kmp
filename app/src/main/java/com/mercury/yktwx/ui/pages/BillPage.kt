@@ -7,7 +7,7 @@ import com.mercury.yktwx.ui.components.AppButton as Button
 import com.mercury.yktwx.ui.components.AppTabRowWithContour as TabRowWithContour
 import com.mercury.yktwx.ui.components.AppIconButton as IconButton
 import com.mercury.yktwx.ui.components.AppTopAppBar as TopAppBar
-import com.mercury.yktwx.ui.components.AppOverlayBottomSheet as OverlayBottomSheet
+import com.mercury.yktwx.ui.components.AppScrollableBottomSheet
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -24,8 +24,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,9 +46,7 @@ import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.scrollToIndex
 import androidx.compose.ui.semantics.verticalScrollAxisRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,11 +59,15 @@ import com.mercury.yktwx.data.BillType
 import com.mercury.yktwx.data.ReadFailureKind
 import com.mercury.yktwx.ui.ThemeSettings
 import com.mercury.yktwx.ui.components.*
+import com.mercury.yktwx.ui.nav.AppRoute
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Clear
-import top.yukonga.miuix.kmp.icon.extended.Filter
-import top.yukonga.miuix.kmp.icon.extended.Search
+import com.mercury.yktwx.ui.nav.appNavTransitionSource
+import top.yukonga.miuix.kmp.icon.symbol.Clear
+import top.yukonga.miuix.kmp.icon.symbol.Filter
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -147,7 +151,7 @@ fun BillPage(
     val focus = LocalFocusManager.current
     fun dismissSearch() { focus.clearFocus(); keyboard?.hide() }
     var showFilter by rememberSaveable { mutableStateOf(false) }
-    var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(state.info, TextRange(state.info.length))) }
+    val query = rememberTextFieldState(state.info)
     var submittedQuery by rememberSaveable { mutableStateOf(state.info) }
     val currentInfo by rememberUpdatedState(state.info)
     val currentOnSearch by rememberUpdatedState(onSearch)
@@ -159,14 +163,14 @@ fun BillPage(
         // Acknowledging our search must preserve the draft, cursor and IME composition.
         // External condition removal still updates the input immediately.
         if (state.needsLogin || state.info != submittedQuery) {
-            query = TextFieldValue(state.info, TextRange(state.info.length))
+            query.setTextAndPlaceCursorAtEnd(state.info)
             submittedQuery = state.info
         }
     }
-    LaunchedEffect(query.text, query.composition, isActive, state.statsVisible, state.needsLogin) {
+    LaunchedEffect(query.text.toString(), query.composition, isActive, state.statsVisible, state.needsLogin) {
         if (!isActive || state.statsVisible || state.needsLogin || query.composition != null || query.text.trim() == currentInfo) return@LaunchedEffect
         if (query.text.isNotBlank()) delay(350)
-        submitSearch(query.text)
+        submitSearch(query.text.toString())
     }
     val recordArrival = rememberContentArrivalState(state.listUpdateId)
     val detailsState = key(state.dateFilter, state.typeId, state.amountFromCents, state.amountToCents, state.info) { rememberLazyListState() }
@@ -175,10 +179,6 @@ fun BillPage(
     val expenseState = key(state.stats.period) { rememberLazyListState() }
     val incomeState = key(state.stats.period) { rememberLazyListState() }
     val pageScroll = rememberBillPageScroll()
-    val bodyTopBarOffset = rememberLazyListTopBarOffset(pageScroll.body, scrollBehavior)
-    val topBarOffset: () -> Float = {
-        -pageScroll.controlsOffset - (if (pageScroll.statistics) pageScroll.typeOffset else 0f) + bodyTopBarOffset()
-    }
     val scrollScope = rememberCoroutineScope()
     val listState = if (!state.statsVisible) detailsState else if (state.stats.type == 2) expenseState else incomeState
     SideEffect {
@@ -220,12 +220,11 @@ fun BillPage(
             Box(Modifier.testTag("bill-top-bar")) {
                 BlurredBar(topGradient = true) {
                     if (!showBack) DashboardTopBar("账单", scrollBehavior = scrollBehavior,
-                        isContentScrolled = pageScroll.isContentScrolled, visualContentOffset = topBarOffset) else TopAppBar(
+                        isContentScrolled = pageScroll.isContentScrolled) else TopAppBar(
                         title = "账单",
                         largeTitle = "账单",
                         scrollBehavior = scrollBehavior,
                         isContentScrolled = pageScroll.isContentScrolled,
-                        visualContentOffset = topBarOffset,
                         color = Color.Transparent,
                         navigationIcon = {
                             if (showBack) IconButton(onClick = onBack) { AppBackIcon(contentDescription = "返回") }
@@ -282,10 +281,11 @@ fun BillPage(
                             Spacer(Modifier.height(12.dp))
                             BillDateSelector(filter = state.dateFilter, minimumDate = BillListMinimumDate,
                                 onDateSelected = onDateSelected, isActive = isActive,
-                                modifier = Modifier.testTag("bill-date-selector")) {
+                                selectorModifier = Modifier.testTag("bill-date-selector")) {
                                 if (!state.statsVisible) Box {
-                                    IconButton(onClick = { showFilter = true }) {
-                                        Icon(MiuixIcons.Filter, "筛选账单", Modifier.size(19.dp),
+                                    IconButton(onClick = { showFilter = true },
+                                        modifier = Modifier.testTag("bill-filter-button")) {
+                                        Icon(rememberSymbolPainter(MiuixIcons.Symbol.Filter), "筛选账单", Modifier.size(19.dp),
                                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                                     }
                                     if (state.activeFilterCount > 0) Badge(
@@ -375,7 +375,8 @@ fun BillPage(
                                         } else {
                                             if (state.statsVisible) {
                                                 billStatsContent(state.stats, ::selectType, onRefreshStats, onOpenDetail,
-                                                    motion, requestedState.stats.type, includeTabs = false)
+                                                    motion, requestedState.stats.type, includeTabs = false,
+                                                    detailRoute = { billDetailRoute(it, requestedState) })
                                             } else {
                                                 billMotionItem("summary", motion) {
                                                     BillSummaryCard(state)
@@ -384,20 +385,19 @@ fun BillPage(
                                                     Column {
                                                         Box(Modifier.fillMaxWidth()) {
                                                             TextField(
-                                                                value = query,
-                                                                onValueChange = { query = it },
+                                                                state = query,
                                                                 modifier = Modifier.trackInputFocus().fillMaxWidth().heightIn(min = 45.dp).testTag("bill-search")
                                                                     .semantics { contentDescription = "搜索商户或摘要" },
                                                                 insideMargin = androidx.compose.ui.unit.DpSize(14.dp, 10.dp),
                                                                 label = "搜索商户或摘要",
                                                                 useLabelAsPlaceholder = true,
-                                                                singleLine = true,
+                                                                lineLimits = TextFieldLineLimits.SingleLine,
                                                                 enabled = !requestedState.statsVisible,
                                                                 cornerRadius = 14.dp,
                                                                 colors = TextFieldDefaults.textFieldColors(),
                                                                 leadingIcon = {
                                                                     Icon(
-                                                                        MiuixIcons.Search, contentDescription = null,
+                                                                        rememberSymbolPainter(MiuixIcons.Symbol.Search), contentDescription = null,
                                                                         modifier = Modifier.padding(start = 14.dp, end = 10.dp).size(17.dp),
                                                                         tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                                                     )
@@ -408,21 +408,21 @@ fun BillPage(
                                                                     }
                                                                 },
                                                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                                                keyboardActions = KeyboardActions(onSearch = {
+                                                                onKeyboardAction = {
                                                                     dismissSearch()
-                                                                    submitSearch(query.text)
+                                                                    submitSearch(query.text.toString())
                                                                     if (query.text.isNotBlank()) onSearchConfirmed(false)
-                                                                }),
+                                                                },
                                                             )
                                                             // Keep this tap outside BasicTextField's focus/selection gesture path.
                                                             // The empty trailing slot reserves the same space in the decoration.
                                                             if (query.text.isNotEmpty()) {
                                                                 IconButton(onClick = {
-                                                                    query = TextFieldValue()
+                                                                    query.setTextAndPlaceCursorAtEnd("")
                                                                     submitSearch("")
                                                                     onSearchConfirmed(true)
                                                                 }, modifier = Modifier.align(Alignment.CenterEnd)) {
-                                                                    Icon(MiuixIcons.Clear, contentDescription = "清除搜索",
+                                                                    Icon(rememberSymbolPainter(MiuixIcons.Symbol.Clear), contentDescription = "清除搜索",
                                                                         modifier = Modifier.size(17.dp),
                                                                         tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                                                                 }
@@ -489,7 +489,10 @@ fun BillPage(
                                                                             AnimatedVisibility(visibleState = visible,
                                                                                 enter = expandVertically(tween(ContentMotion.Insert, easing = ContentMotion.Easing), expandFrom = Alignment.Top)) {
                                                                                 Column(recordArrivalModifier(resultState.listUpdateId, animateArrival, appended, index)) {
-                                                                                    BillRow(record) {
+                                                                                    val topCorner = if (index == 0) 22.dp else 0.dp
+                                                                                    val bottomCorner = if (index == group.records.lastIndex) 22.dp else 0.dp
+                                                                                    BillRow(record, billDetailRoute(record, state),
+                                                                                        NavTransitionCorners(topCorner, topCorner, bottomCorner, bottomCorner)) {
                                                                                         if (queryMotion.accepts(currentState)) onOpenDetail(record)
                                                                                     }
                                                                                     if (index != group.records.lastIndex) HorizontalDivider(Modifier.padding(start = 68.dp))
@@ -577,8 +580,11 @@ private fun BillSummaryCard(state: BillUiState) {
 }
 
 @Composable
-private fun BillRow(record: BillRecord, onClick: () -> Unit) {
-    ActionSurface(onClick = onClick, shape = RectangleShape, modifier = Modifier.fillMaxWidth().testTag("bill-record")) {
+private fun BillRow(record: BillRecord, route: AppRoute.BillDetail, corners: NavTransitionCorners, onClick: () -> Unit) {
+    ActionSurface(onClick = onClick, shape = RectangleShape,
+        modifier = Modifier.fillMaxWidth().testTag("bill-record").appNavTransitionSource(route,
+            cornerRadius = 0.dp, containerColor = MiuixTheme.colorScheme.surfaceContainer, corners = corners,
+            sourceKey = "bill-${record.stableId}")) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -602,6 +608,10 @@ private fun BillRow(record: BillRecord, onClick: () -> Unit) {
         }
     }
 }
+
+internal fun billDetailRoute(record: BillRecord, state: BillUiState): AppRoute.BillDetail =
+    AppRoute.BillDetail(com.mercury.yktwx.state.BillReference(record.stableId,
+        com.mercury.yktwx.state.BillPeriod.from(if (state.statsVisible) state.stats.period else state.dateFilter)))
 
 @Composable
 private fun BillFooter(state: BillUiState, onLoadMore: () -> Unit) {
@@ -648,16 +658,17 @@ private fun BillFilterSheet(
     var min by rememberSaveable(session) { mutableStateOf(appliedFrom?.let(::moneyInput).orEmpty()) }
     var max by rememberSaveable(session) { mutableStateOf(appliedTo?.let(::moneyInput).orEmpty()) }
     var error by remember(session) { mutableStateOf<String?>(null) }
-    OverlayBottomSheet(
+    val scroll = key(session) { rememberScrollState() }
+    AppScrollableBottomSheet(
         show = show,
         title = "筛选账单",
         onDismissRequest = onDismiss,
-        // Cover the main tab bar, not just the nested bill page.
-        renderInRootScaffold = true,
-    ) {
+        modifier = Modifier.testTag("bill-filter-sheet"),
+        scrollOffset = { scroll.value.toFloat() },
+    ) { headerPadding ->
         ReadLayout(Modifier.fillMaxWidth()) {
         Column(
-            Modifier.fillMaxWidth().bottomSheetSafeArea().verticalScroll(rememberScrollState()).padding(20.dp),
+            Modifier.fillMaxWidth().bottomSheetSafeArea().verticalScroll(scroll).padding(headerPadding).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Text("交易类型", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)

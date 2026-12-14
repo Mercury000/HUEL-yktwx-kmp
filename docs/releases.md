@@ -26,7 +26,7 @@ main 和 beta 都使用 Release Please 的版本 PR 流程；机器人生成的�
 
 正式版本 PR 使用 Release Please 原生 `extra-files` 同步 beta manifest 的正式基线。把该 PR 同步回 beta 后，下一轮基于新正式版本计算，例如 `1.5.0` 后的修复产生 `1.5.1-beta`，不会继续发布旧周期的 `1.5.0-beta.3`。普通合并保留原提交即可；使用 squash 合并时，合并标题应准确保留 `feat`/`fix`/不兼容变更含义，版本工具不能从任意标题推断被压缩的提交内容。
 
-纯文档与生成的清单提交不会触发 APK 构建。策略和候选源修改由独立清单任务处理。其他分支不自动发布；PR 验证不注入学校或生活平台 Secrets。
+APK 构建按白名单触发：应用与 benchmark 模块、Gradle 配置和 Wrapper、版本与 Release Please 配置、更新公钥，以及 APK 工作流直接使用的构建脚本。官网、文档、官网测试和生成的更新清单不触发 APK 构建；混合提交中只要包含白名单文件就会构建。策略和候选源修改由独立清单任务处理。指定版本的空提交仍由 `Check Release PR` 处理，手动 APK 构建不受路径过滤影响。其他分支不自动发布；PR 验证不注入学校或生活平台 Secrets。
 
 ## 版本文件与编号
 
@@ -53,6 +53,14 @@ Gradle 仅在明确设置 `APP_BUILD_VERSION_FILE` 时读取构建生成文件�
 
 APK 签名需要 `SIGNING_KEY`、`ALIAS`、`KEYSTORE_PASSWORD`，接口配置见[开发说明](development.md)。更新私钥使用 `UPDATE_SIGNING_KEY`，见[清单配置](../updates/README.md)。清单任务需要受控提交 main 和更新 Latest 的权限；分支保护限制默认 Token 时，按已有授权配置 `UPDATE_PUBLISH_TOKEN`，不能强推覆盖保护。
 
+## 官网部署
+
+`Deploy website` 构建仓库内的官网、文档和公开正式版下载数据。官网相关文件推送到 main、更新清单任务成功完成，或在 main 手动运行该工作流时自动部署；普通 APK 构建完成不再额外触发官网部署。PR 只构建验证，不发布。
+
+Release 发布、编辑和删除事件先用 `GITHUB_TOKEN` 的 Actions 写权限调用 `workflow_dispatch`，在 main 重新运行官网工作流。Release 事件自身不进入部署环境，非 main 的手动运行也不构建或部署。转发任务与生产部署使用不同并发组，避免转发时占用生产部署队列。
+
+`github-pages` 环境允许 main 分支和 `v*` 标签部署。已有 Release 标签会使用标签里的旧版工作流，main 的修改不会替换它们；保留标签部署规则可避免旧版本的 Release 编辑事件继续被环境拒绝。新工作流统一从 main 部署，仍会读取 main 上的官网代码和最新公开 Release 数据。
+
 ## 故障恢复
 
 - 构建或签名失败：修正后重跑，缺少签名材料时不发布未签名产物。
@@ -61,4 +69,4 @@ APK 签名需要 `SIGNING_KEY`、`ALIAS`、`KEYSTORE_PASSWORD`，接口配置见
 - 策略或 latest 并发变化：同步当前配置再重试，旧结果不覆盖新策略。
 - 续期失败：检查每日维护，已确认的强制边界不因错误或过期解除。
 
-工作流、配套脚本与测试统一维护在 `.github/`。
+工作流及 CI 实际调用的配套脚本维护在 `.github/`。额外的本地验证脚本放在已忽略的 `.agent/`，不随 CI 提交。

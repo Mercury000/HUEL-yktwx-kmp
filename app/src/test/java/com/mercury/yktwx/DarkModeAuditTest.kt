@@ -39,7 +39,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Show
+import top.yukonga.miuix.kmp.icon.symbol.Show
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import java.io.File
 
 /** Offline color audit renderer. All fixtures are fictional; no submissions or network calls. */
@@ -344,7 +345,7 @@ class DarkModeAuditTest {
             compose.onNodeWithText("应用设置").performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
             capture("$prefix-settings")
             text("主题"); capture("$prefix-theme-top")
-            text("主题模式"); capture("$prefix-theme-dropdown"); back()
+            text("颜色模式"); capture("$prefix-theme-dropdown"); back()
             compose.onNodeWithText("预测性返回动画").performScrollTo(); capture("$prefix-theme-bottom")
             back(); text("退出登录"); capture("$prefix-logout-confirm"); back(); back()
             tab("付款")
@@ -599,7 +600,7 @@ class DarkModeAuditTest {
                                             FeeLocationDropdown("位置", listOf("示例园区"), 1, true, {})
                                             AmountTextField(amount, { amount = it }, "金额", Modifier.fillMaxWidth())
                                             TextField("", {}, label = "密码", modifier = Modifier.fillMaxWidth(),
-                                                trailingIcon = { Icon(MiuixIcons.Show, "显示密码", tint = c.onSurfaceVariantActions) })
+                                                trailingIcon = { Icon(rememberSymbolPainter(MiuixIcons.Symbol.Show), "显示密码", tint = c.onSurfaceVariantActions) })
                                             TextField("", {}, label = "禁用输入", enabled = false, modifier = Modifier.trackInputFocus(false).fillMaxWidth().testTag("disabled-input"))
                                             InlineError("金额超出范围")
                                         } else {

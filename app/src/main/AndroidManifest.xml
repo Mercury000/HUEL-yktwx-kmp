@@ -16,7 +16,6 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="alipays" />
         </intent>
-        <package android:name="com.jingyao.easybike" />
         <package android:name="com.unionpay" />
         <package android:name="com.unionpay.tsmservice" />
         <package android:name="com.unionpay.tsmservice.mi" />
@@ -82,11 +81,16 @@
         <activity android:name=".LifeUnionPayActivity" android:exported="false"
             android:theme="@style/Theme.UnionPayBridge"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
+        <activity android:name=".ScannerActivity" android:exported="false"
+            android:theme="@style/Theme.Scanner"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|mnc|density|fontScale|fontWeightAdjustment|keyboard|layoutDirection|locale|mcc|navigation|smallestScreenSize|touchscreen|uiMode"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name="com.unionpay.UPPayWapActivity" android:exported="false"
             android:configChanges="orientation|keyboardHidden"
             android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.UnionPay" />
         <activity android:name=".MainActivity" android:exported="true"
+            android:theme="@style/Theme.YktWx.Splash"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|mnc|density|fontScale|fontWeightAdjustment|keyboard|layoutDirection|locale|mcc|navigation|smallestScreenSize|touchscreen|uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>

@@ -19,12 +19,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
-import android.widget.Toast
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -48,29 +46,31 @@ import com.mercury.yktwx.PaymentUiState
 import com.mercury.yktwx.R
 import com.mercury.yktwx.data.PaymentCodeProblem
 import com.mercury.yktwx.data.life.LifeFeature
-import com.mercury.yktwx.data.life.LifeProvider
 import com.mercury.yktwx.data.life.WaterSession
 import com.mercury.yktwx.data.life.LaundrySession
 import com.mercury.yktwx.ui.components.*
 import com.mercury.yktwx.ui.ThemeSettings
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Scan
+import top.yukonga.miuix.kmp.icon.symbol.Scan
+import top.yukonga.miuix.kmp.nav.core.NavKey
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Locale
 
 @Composable
 fun PaymentPage(state: PaymentUiState, settings: ThemeSettings, bottomPadding: Dp, onRefresh: () -> Unit, onRecharge: () -> Unit = {}, rechargeLoading: Boolean = false, onUnlost: () -> Unit = {}, unlostLoading: Boolean = false, unlostEnabled: Boolean = true, isActive: Boolean = true, updateNotice: @Composable () -> Unit = {},
     onScan: () -> Unit = {}, scanEnabled: Boolean = true,
-    lifeLoginRequired: Boolean = false, onLifeLogin: () -> Unit = {},
+    onLifeLogin: () -> Unit = {},
     waterSessions: List<WaterSession> = emptyList(), laundrySessions: List<LaundrySession> = emptyList(),
     onOpenLifeSession: (LifeFeature, String) -> Unit = { _, _ -> },
     onDismissLifeSession: (LifeFeature, String) -> Unit = { _, _ -> },
     lifeNowMillis: () -> Long = System::currentTimeMillis,
-    hui798LoginRequired: Boolean = false, onHui798Login: () -> Unit = {},
+    onHui798Login: () -> Unit = {},
     additionalLifeEntries: List<LifeDeviceStatusEntry> = emptyList(),
-    hellobikeLoginRequired: Boolean = false, onHellobikeLogin: () -> Unit = {},
+    onHellobikeLogin: () -> Unit = {},
     lifeSessionErrors: Map<String, String> = emptyMap(),
+    lifeSessionRoute: (LifeFeature, String) -> NavKey? = { _, _ -> null },
     lifeLoginExpired: Boolean = false, hui798LoginExpired: Boolean = false,
     hellobikeLoginExpired: Boolean = false, showScanAction: Boolean = true, isVisible: Boolean = isActive) {
     // Restoration can precede the shell's first read; show code loading without card verification.
@@ -148,26 +148,18 @@ fun PaymentPage(state: PaymentUiState, settings: ThemeSettings, bottomPadding: D
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     val failureListState = rememberLazyListState()
     val topBarListState = if (initialError != null) failureListState else listState
-    val topBarOffset = rememberLazyListTopBarOffset(topBarListState, scrollBehavior)
-    val context = LocalContext.current
-    fun dismissLoginNotice(provider: LifeProvider) {
-        if (!isActive) return
-        settings.dismissLifeLoginNotice(provider)
-        Toast.makeText(context, "可在设置 → 生活服务账户中登录", Toast.LENGTH_SHORT).show()
-    }
-    val lifeStatus: @Composable () -> Unit = {
-        InlineLifeLoginNotice(lifeLoginExpired || lifeLoginRequired && !settings.pangguiLoginNoticeDismissed.value,
-            onLifeLogin, enabled = isActive,
-            text = if (lifeLoginExpired) "胖乖生活登录失效，请重新登录" else "登录胖乖生活，扫码接水、淋浴或洗衣",
-            onDismiss = if (lifeLoginExpired) null else ({ dismissLoginNotice(LifeProvider.Panggui) }))
-        InlineLifeLoginNotice(hui798LoginExpired || hui798LoginRequired && !settings.hui798LoginNoticeDismissed.value,
-            onHui798Login, enabled = isActive,
-            text = if (hui798LoginExpired) "慧生活798登录失效，请重新登录" else "登录慧生活798，扫码用水", tag = "hui798-login-notice",
-            onDismiss = if (hui798LoginExpired) null else ({ dismissLoginNotice(LifeProvider.Hui798) }))
-        InlineLifeLoginNotice(hellobikeLoginExpired || hellobikeLoginRequired && !settings.hellobikeLoginNoticeDismissed.value,
-            onHellobikeLogin, enabled = isActive,
-            text = if (hellobikeLoginExpired) "哈啰登录失效，请重新登录" else "登录哈啰，扫码骑行", tag = "hellobike-login-notice",
-            onDismiss = if (hellobikeLoginExpired) null else ({ dismissLoginNotice(LifeProvider.Hellobike) }))
+    var lifeLoginNoticeDismissed by rememberSaveable(lifeLoginExpired) { mutableStateOf(false) }
+    var hui798LoginNoticeDismissed by rememberSaveable(hui798LoginExpired) { mutableStateOf(false) }
+    var hellobikeLoginNoticeDismissed by rememberSaveable(hellobikeLoginExpired) { mutableStateOf(false) }
+    val lifeLoginNotices: @Composable () -> Unit = {
+        InlineLifeLoginNotice(lifeLoginExpired && !lifeLoginNoticeDismissed, onLifeLogin, enabled = isActive,
+            text = "胖乖生活登录失效，请重新登录", onDismiss = { lifeLoginNoticeDismissed = true })
+        InlineLifeLoginNotice(hui798LoginExpired && !hui798LoginNoticeDismissed, onHui798Login, enabled = isActive,
+            text = "慧生活798登录失效，请重新登录", tag = "hui798-login-notice",
+            onDismiss = { hui798LoginNoticeDismissed = true })
+        InlineLifeLoginNotice(hellobikeLoginExpired && !hellobikeLoginNoticeDismissed, onHellobikeLogin, enabled = isActive,
+            text = "哈啰登录失效，请重新登录", tag = "hellobike-login-notice",
+            onDismiss = { hellobikeLoginNoticeDismissed = true })
     }
     val hasLifeSessions = waterSessions.any { it.active } || laundrySessions.isNotEmpty() ||
         additionalLifeEntries.any { it.feature != LifeFeature.Water || !it.completed }
@@ -176,12 +168,12 @@ fun PaymentPage(state: PaymentUiState, settings: ThemeSettings, bottomPadding: D
         Scaffold(topBar = {
             BlurredBar(topGradient = true) {
                 DashboardTopBar("付款", scrollBehavior = scrollBehavior,
-                    isContentScrolled = topBarListState.canScrollBackward, visualContentOffset = topBarOffset) {
+                    isContentScrolled = topBarListState.canScrollBackward) {
                     val enabled = isActive && scanEnabled
                     if (showScanAction) IconButton(onClick = { if (isActive && scanEnabled) { enlarged = null; onScan() } },
                         modifier = Modifier.padding(end = 16.dp).testTag("payment-scan-button")
                             .semantics { if (!enabled) disabled() }, enabled = enabled) {
-                        Icon(MiuixIcons.Scan, "扫一扫", Modifier.size(24.dp),
+                        Icon(rememberSymbolPainter(MiuixIcons.Symbol.Scan), "扫一扫", Modifier.size(24.dp),
                             tint = if (enabled) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface)
                     }
                 }
@@ -214,7 +206,7 @@ fun PaymentPage(state: PaymentUiState, settings: ThemeSettings, bottomPadding: D
                             item {
                                 Column {
                                     updateNotice()
-                                    lifeStatus()
+                                    lifeLoginNotices()
                                     ReadUnavailable(checkNotNull(displayedError), Modifier.fillParentMaxHeight())
                                 }
                             }
@@ -222,7 +214,7 @@ fun PaymentPage(state: PaymentUiState, settings: ThemeSettings, bottomPadding: D
                         item {
                             PageReadNotice(networkError, 16.dp, errorMaxLines = Int.MAX_VALUE) {
                             updateNotice()
-                            lifeStatus()
+                            lifeLoginNotices()
                             FeedbackTransition(lost, bottomSpacing = 16.dp) {
                                 InlineError("当前卡片已挂失，可能无法支付，点击解挂",
                                     Modifier.testTag("payment-lost-notice").heightIn(min = 48.dp)
@@ -303,41 +295,7 @@ fun PaymentPage(state: PaymentUiState, settings: ThemeSettings, bottomPadding: D
                             }
                         }
                         item {
-                            Card(Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
-                                Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(AppIcons.CampusCard, null, Modifier.size(14.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                                        UpdatedText(state.account?.name ?: "统一账户", Modifier.padding(start = 6.dp).weight(1f), numeric = false, fontSize = 11.sp,
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                                    }
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                                            // A fixed text baseline reserves the balance row's
-                                            // height even while only a small spinner is shown.
-                                            Text("¥ 0.00", fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
-                                                color = Color.Transparent, modifier = Modifier.clearAndSetSemantics {})
-                                            ReadContent((state.busy && state.account == null) to state.account?.balanceCents,
-                                                pending = { it.first }, contentKey = { it.first }) { (reading, balance) ->
-                                            if (reading) {
-                                                DashboardPlaceholder(30.sp, Modifier.fillMaxWidth(), fraction = .48f,
-                                                    lineHeight = 38.sp, sample = "¥ 0.00")
-                                            } else {
-                                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                                UpdatedText(
-                                                    balance?.let(::money) ?: "—", prefix = "¥ ", identity = state.account?.account,
-                                                    modifier = Modifier.weight(1f, fill = false),
-                                                    fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
-                                                )
-                                                BalanceReadIndicator(state.balanceLoading || state.accountLoading)
-                                                }
-                                            }
-                                            }
-                                        }
-                                        CompactButton("充值", onClick = onRecharge,
-                                            enabled = !rechargeLoading)
-                                    }
-                                }
-                            }
+                            PaymentBalanceCard(state, rechargeLoading, onRecharge)
                         }
                         if (UiPreview.enabled && state.preview) item { PreviewNotes.Payment(state.problem != null) }
                         }
@@ -353,7 +311,47 @@ fun PaymentPage(state: PaymentUiState, settings: ThemeSettings, bottomPadding: D
                 .padding(bottom = (bottomPadding - 20.dp).coerceAtLeast(8.dp), start = 16.dp, end = 16.dp)
                 .imePadding().fillMaxWidth(),
             enabled = isActive && !showEnlarged,
-            nowMillis = lifeNowMillis, additionalEntries = additionalLifeEntries, sessionErrors = lifeSessionErrors)
+            nowMillis = lifeNowMillis, additionalEntries = additionalLifeEntries, sessionErrors = lifeSessionErrors,
+            routeForSession = lifeSessionRoute)
+        }
+    }
+}
+
+@Composable
+internal fun PaymentBalanceCard(state: PaymentUiState, rechargeLoading: Boolean, onRecharge: () -> Unit,
+    modifier: Modifier = Modifier) {
+    Card(modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(AppIcons.CampusCard, null, Modifier.size(14.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                UpdatedText(state.account?.name ?: "统一账户", Modifier.padding(start = 6.dp).weight(1f), numeric = false, fontSize = 11.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    // A fixed text baseline reserves the balance row's
+                    // height even while only a small spinner is shown.
+                    Text("¥ 0.00", fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
+                        color = Color.Transparent, modifier = Modifier.clearAndSetSemantics {})
+                    ReadContent((state.busy && state.account == null) to state.account?.balanceCents,
+                        pending = { it.first }, contentKey = { it.first }) { (reading, balance) ->
+                        if (reading) {
+                            DashboardPlaceholder(30.sp, Modifier.fillMaxWidth(), fraction = .48f,
+                                lineHeight = 38.sp, sample = "¥ 0.00")
+                        } else {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                UpdatedText(
+                                    balance?.let(::money) ?: "—", prefix = "¥ ", identity = state.account?.account,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
+                                )
+                                BalanceReadIndicator(state.balanceLoading || state.accountLoading)
+                            }
+                        }
+                    }
+                }
+                CompactButton("充值", onClick = onRecharge, enabled = !rechargeLoading)
+            }
         }
     }
 }

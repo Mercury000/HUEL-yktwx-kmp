@@ -24,7 +24,6 @@ import com.mercury.yktwx.data.BillRecord
 import com.mercury.yktwx.ui.ThemeSettings
 import com.mercury.yktwx.ui.components.*
 import top.yukonga.miuix.kmp.basic.*
-import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -32,7 +31,6 @@ fun BillDetailPage(record: BillRecord?, settings: ThemeSettings, loading: Boolea
     onRetry: () -> Unit = {}, onBack: () -> Unit) {
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     val listState = rememberLazyListState()
-    val topBarOffset = rememberLazyListTopBarOffset(listState, scrollBehavior)
     BarBlurHost(bottomBarBlurEnabled = false, topBarBlurEnabled = settings.blurTopBar.value) {
         Scaffold(topBar = {
             BlurredBar(topGradient = true) {
@@ -41,7 +39,6 @@ fun BillDetailPage(record: BillRecord?, settings: ThemeSettings, loading: Boolea
                     largeTitle = "账单详情",
                     scrollBehavior = scrollBehavior,
                     isContentScrolled = listState.canScrollBackward,
-                    visualContentOffset = topBarOffset,
                     color = Color.Transparent,
                     navigationIcon = {
                         IconButton(onClick = onBack) { AppBackIcon(contentDescription = "返回") }

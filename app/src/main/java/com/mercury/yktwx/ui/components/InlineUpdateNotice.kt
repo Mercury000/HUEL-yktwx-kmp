@@ -18,13 +18,14 @@ import com.mercury.yktwx.R
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** A passive, scrollable update hint. The small close glyph has its own full touch target. */
 @Composable
 internal fun InlineUpdateNotice(state: AppUpdateUiState, onOpen: () -> Unit, onDismiss: () -> Unit,
-    topSpacing: Dp = 0.dp, bottomSpacing: Dp = 12.dp) {
+    topSpacing: Dp = 0.dp, bottomSpacing: Dp = 12.dp, enabled: Boolean = true) {
     val release = rememberWhileShown(state.noticeVisible, state.release)
     FeedbackTransition(state.noticeVisible && release != null, topSpacing = topSpacing, bottomSpacing = bottomSpacing) {
         val foreground = MiuixTheme.colorScheme.onSurfaceVariantSummary
@@ -33,18 +34,18 @@ internal fun InlineUpdateNotice(state: AppUpdateUiState, onOpen: () -> Unit, onD
             else MiuixTheme.colorScheme.primary.copy(alpha = .06f)
         Row(Modifier.fillMaxWidth().background(background, RoundedCornerShape(12.dp)),
             verticalAlignment = Alignment.CenterVertically) {
-            ActionSurface(onClick = onOpen, enabled = state.noticeVisible,
+            ActionSurface(onClick = onOpen, enabled = enabled && state.noticeVisible,
                 shape = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp),
                 modifier = Modifier.weight(1f).testTag("app-update-notice"), feedbackColor = accent) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(MiuixIcons.Refresh, null, Modifier.size(18.dp), tint = accent)
+                    Icon(rememberSymbolPainter(MiuixIcons.Symbol.Refresh), null, Modifier.size(18.dp), tint = accent)
                     Text(stringResource(R.string.update_found, release?.versionName.orEmpty()),
                         Modifier.weight(1f), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2,
                         overflow = TextOverflow.Ellipsis, color = foreground)
                 }
             }
-            ActionSurface(onClick = onDismiss, enabled = state.noticeVisible,
+            ActionSurface(onClick = onDismiss, enabled = enabled && state.noticeVisible,
                 modifier = Modifier.size(44.dp).testTag("dismiss-update-notice"),
                 shape = RoundedCornerShape(12.dp), feedbackColor = foreground) {
                 Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {

@@ -48,6 +48,7 @@ require(updateChannel in listOf("stable", "beta"))
 android {
     namespace = "com.mercury.yktwx"
     compileSdk = 37
+    compileSdkMinor = 2
     defaultConfig {
         applicationId = "com.mercury.yktwx"
         minSdk = 34
@@ -152,6 +153,7 @@ tasks.withType<JavaCompile>().configureEach {
 }
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -160,6 +162,9 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.coroutines.android)
+    implementation(libs.camerax.camera2)
+    implementation(libs.camerax.lifecycle)
+    implementation(libs.camerax.view)
     implementation(libs.serialization.json)
     implementation(libs.tink.android)
     implementation(libs.androidx.datastore)
@@ -178,11 +183,10 @@ dependencies {
     implementation(files("libs/unionpay-sdk-mini-3.5.16.jar"))
     implementation(libs.miuix.ui)
     implementation(libs.miuix.preference)
-    implementation(libs.miuix.icons)
+    implementation(libs.miuix.icons.symbol)
     implementation(libs.miuix.blur)
     implementation(libs.miuix.nav)
     implementation(libs.miuix.glass)
-    implementation(libs.miuix.glass.icons)
     implementation(libs.miuix.material)
     implementation(libs.aboutlibraries.core)
     testImplementation(libs.robolectric)
@@ -209,6 +213,15 @@ aboutLibraries {
 }
 
 hilt { enableAggregatingTask = true }
+
+val kotlinMetadataVersion = libs.versions.kotlin.get()
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.jetbrains.kotlin" && requested.name == "kotlin-metadata-jvm") {
+            useVersion(kotlinMetadataVersion)
+        }
+    }
+}
 
 baselineProfile {
     mergeIntoMain = true

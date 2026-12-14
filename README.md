@@ -27,7 +27,7 @@
 
 支持 **Android 14 及以上的 ARM64 设备**。前往 [Releases](https://github.com/Mercury000/HUEL-yktwx/releases/latest)，下载 `CaiXiaoTong-<版本>-release.apk` 安装。
 
-首次启动需阅读并同意使用须知，使用**本人学号 / 工号和校园卡查询密码**登录。应用内支持自动与手动检查更新，以及 **stable / beta** 更新渠道。
+首次启动会引导你阅读使用须知与隐私说明、登录校园一卡通并选择外观。请使用**本人学号 / 工号和校园卡查询密码**登录；生活服务账号可跳过，拒绝使用须知则退出应用。应用内支持自动与手动检查更新，以及 **stable / beta** 更新渠道。
 
 ## 界面预览
 
@@ -93,7 +93,7 @@
 <details>
 <summary><strong>本地构建</strong></summary>
 
-准备 **JDK 22** 和 **Android SDK Platform 37**，在仓库根目录的 `local.properties` 中设置 SDK 路径。依赖访问凭证与生活服务配置按 [开发说明](https://github.com/Mercury000/HUEL-yktwx/blob/main/docs/development.md) 设置。
+准备 **JDK 22** 和 **Android SDK Platform 37.2**，在仓库根目录的 `local.properties` 中设置 SDK 路径。生活服务配置按 [开发说明](https://github.com/Mercury000/HUEL-yktwx/blob/main/docs/development.md) 设置。
 
 Windows：
 

@@ -90,7 +90,7 @@ class LifeDeviceUiTest {
         compose.setContent { CompositionLocalProvider(LocalInspectionMode provides true) { AppTheme { Scaffold {
             val state by model.state.collectAsState()
             if (state.entryRequest == 0L) PaymentPage(PreviewData.paymentState(false), theme, 0.dp, {},
-                lifeLoginRequired = true, hui798LoginRequired = true, onScan = model::openUnifiedScan)
+                onScan = model::openUnifiedScan)
             else LifeDevicePage(state, theme, model, active = true, onBack = {})
             LifeDeviceLoginSheet(state, model, active = true)
         } } } }
@@ -139,7 +139,7 @@ class LifeDeviceUiTest {
                 AppTheme { Scaffold {
                     val state by model.state.collectAsState()
                     PaymentPage(PreviewData.paymentState(false), settings(), 0.dp, {},
-                        lifeLoginRequired = true, onLifeLogin = model::connectAccount, scanEnabled = false)
+                        lifeLoginExpired = true, onLifeLogin = model::connectAccount, scanEnabled = false)
                     LifeDeviceLoginSheet(state, model, active = true)
                 } }
             }
@@ -413,21 +413,19 @@ class LifeDeviceUiTest {
         compose.onNodeWithText("输入设备编号").performClick()
         compose.onNodeWithTag("life-device-serial").assertIsDisplayed().assertTextContains("00001234")
         compose.onNodeWithTag("life-device-serial").performTextReplacement("1234567890")
-        compose.onNodeWithText("识别设备").assertIsNotEnabled()
+        compose.onNodeWithTag("life-manual-provider-tabs").assertIsDisplayed()
+        compose.onNodeWithText("识别设备").assertIsEnabled()
         compose.onNodeWithTag("life-device-serial").performImeAction()
-        assertEquals(1, manuallyScanned.size)
-        compose.onNodeWithTag("life-manual-provider-hui798").performClick()
-        compose.onNodeWithText("识别设备").assertIsEnabled().performClick()
+        assertEquals(2, manuallyScanned.size)
         assertEquals(DeviceScanRoute(LifeProvider.Hui798, LifeFeature.Water, "1234567890"), manuallyScanned.last())
-        compose.onNodeWithTag("life-manual-provider-hellobike").performClick()
+        compose.onNodeWithText("哈啰").performClick()
         compose.onNodeWithText("识别设备").performClick()
+        assertEquals(3, manuallyScanned.size)
         assertEquals(DeviceScanRoute(LifeProvider.Hellobike, LifeFeature.Ride, "1234567890"), manuallyScanned.last())
         compose.onNodeWithTag("life-device-serial").performTextReplacement("123456789012345")
-        compose.onNodeWithText("识别设备").assertIsNotEnabled()
-        compose.onNodeWithTag("life-manual-provider-panggui").performClick()
-        compose.onNodeWithText("识别设备").performClick()
+        compose.onNodeWithText("识别设备").assertIsEnabled().performClick()
         assertEquals(DeviceScanRoute(LifeProvider.Panggui, LifeFeature.Water, "123456789012345"), manuallyScanned.last())
-        compose.onNodeWithTag("life-manual-provider-hui798").performClick()
+        compose.onNodeWithText("慧生活798").performClick()
         compose.onNodeWithText("识别设备").performClick()
         assertEquals(DeviceScanRoute(LifeProvider.Hui798, LifeFeature.Water, "123456789012345"), manuallyScanned.last())
         assertTrue(scanned.isEmpty())

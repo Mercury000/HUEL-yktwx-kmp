@@ -32,8 +32,6 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mercury.yktwx.PaymentUiState
@@ -48,8 +46,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Show
-import top.yukonga.miuix.kmp.icon.extended.Hide
+import top.yukonga.miuix.kmp.icon.symbol.Hide
+import top.yukonga.miuix.kmp.icon.symbol.Show
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Authentication is a separate screen, not one page of the main tab pager. */
@@ -139,9 +138,9 @@ private fun ConsentRow(accepted: Boolean, enabled: Boolean, onToggle: () -> Unit
 }
 
 @Composable
-private fun LoginForm(state: PaymentUiState, onLogin: (String, String) -> Unit, agreed: Boolean, onInputEdited: (FormField) -> Unit,
-    updateNotice: @Composable () -> Unit,
-    consentRow: (@Composable () -> Unit)? = null) {
+internal fun LoginForm(state: PaymentUiState, onLogin: (String, String) -> Unit, agreed: Boolean, onInputEdited: (FormField) -> Unit,
+    updateNotice: @Composable () -> Unit = {},
+    consentRow: (@Composable () -> Unit)? = null, showHeading: Boolean = true) {
     var username by rememberSaveable { mutableStateOf(state.username) }
     // Never rememberSaveable the password: no plaintext in SavedState/Bundle.
     var password by remember { mutableStateOf("") }
@@ -161,8 +160,10 @@ private fun LoginForm(state: PaymentUiState, onLogin: (String, String) -> Unit, 
         }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Text("登录校园一卡通", fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
-        Text("河南财经政法大学", fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        if (showHeading) {
+            Text("登录校园一卡通", fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
+            Text("河南财经政法大学", fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        }
         Column(Modifier.fillMaxWidth()) {
             updateNotice()
             DigitTextField(value = username, onValueChange = { next ->
@@ -171,12 +172,12 @@ private fun LoginForm(state: PaymentUiState, onLogin: (String, String) -> Unit, 
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username })
         }
         StableTextField(value = password, onValueChange = { if (it != password) { password = it; onInputEdited(FormField.Password) } }, label = "密码", useLabelAsPlaceholder = false, enabled = !state.busy,
-            visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+            masked = !visible,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
             keyboardActions = KeyboardActions(onDone = { submit() }),
             trailingIcon = {
                 IconButton(onClick = { visible = !visible }, enabled = !state.busy, modifier = Modifier.size(48.dp)) {
-                    Icon(if (visible) MiuixIcons.Hide else MiuixIcons.Show,
+                    Icon(rememberSymbolPainter(if (visible) MiuixIcons.Symbol.Hide else MiuixIcons.Symbol.Show),
                         contentDescription = if (visible) "隐藏密码" else "显示密码",
                         tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
                 }

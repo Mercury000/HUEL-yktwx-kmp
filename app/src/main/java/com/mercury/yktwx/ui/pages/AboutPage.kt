@@ -60,12 +60,12 @@ import androidx.compose.ui.unit.sp
 import com.mercury.yktwx.BuildConfig
 import com.mercury.yktwx.R
 import com.mercury.yktwx.ui.components.SectionTitle
+import com.mercury.yktwx.ui.nav.AppRoute
 import com.mercury.yktwx.ui.components.effect.BgEffectBackground
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
@@ -75,9 +75,11 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import com.mercury.yktwx.ui.nav.appNavTransitionSource
 import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners
 
 // ---------------------------------------------------------------------------
 // Structure copied from the miuix example app's AboutPage (example/shared/src/
@@ -127,10 +129,7 @@ internal fun AboutPage(
     val darkMode = isSystemInDarkTheme()
     val surface = MiuixTheme.colorScheme.surface
     val backdrop = if (isRuntimeShaderSupported()) {
-        rememberLayerBackdrop {
-            drawRect(surface)
-            drawContent()
-        }
+        rememberLayerBackdrop(backgroundColor = surface)
     } else {
         null
     }
@@ -153,14 +152,6 @@ internal fun AboutPage(
                     ),
                     backgroundAlpha = { if (collapsed) 1f else 0f },
                     isContentScrolled = lazyListState.canScrollBackward,
-                    // Pair exact overlap with exact visual offset, as GlassTopAppBar recommends.
-                    // Programmatic scrolling also restores the native band and shadow ramps.
-                    visualContentOffset = {
-                        val preceding = if (lazyListState.firstVisibleItemIndex > 0) {
-                            with(density) { heroSpacerHeight.toPx() }
-                        } else 0f
-                        -preceding - lazyListState.firstVisibleItemScrollOffset + topAppBarScrollBehavior.state.overscrollOffset
-                    },
                 )
             }
         },
@@ -285,6 +276,10 @@ internal fun AboutPage(
                                 ArrowPreference(
                                     title = stringResource(R.string.about_references),
                                     onClick = onOpenReferences,
+                                    modifier = Modifier.appNavTransitionSource(AppRoute.References,
+                                        containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                                        corners = NavTransitionCorners(0.dp, 0.dp, CardDefaults.CornerRadius, CardDefaults.CornerRadius),
+                                        sourceKey = "about-references"),
                                 )
                             }
                             Spacer(Modifier.height(12.dp))

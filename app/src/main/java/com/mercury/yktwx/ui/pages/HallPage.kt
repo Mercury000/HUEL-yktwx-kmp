@@ -42,7 +42,8 @@ import com.mercury.yktwx.ui.ThemeSettings
 import com.mercury.yktwx.ui.components.*
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.GridView
+import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -57,7 +58,7 @@ fun HallPage(
     dorm: DormUiState = DormUiState(),
     isActive: Boolean = false,
     onRefreshDorm: () -> Unit = {},
-    onOpenDormFee: (FeeProject, FeeRoomBinding) -> Unit = { project, _ -> onOpenFee(project) },
+    onOpenDormFee: (FeeProject, FeeRoomBinding, DormMeterKind?) -> Unit = { project, _, _ -> onOpenFee(project) },
     onSelectRoom: (Int) -> Unit = {},
     onRemoveRoom: (DormRoom) -> Unit = {},
     onAddRoom: (FeeProject) -> Unit = onOpenFee,
@@ -82,12 +83,11 @@ fun HallPage(
     val listState = rememberLazyListState()
     val failureListState = rememberLazyListState()
     val topBarListState = if (initialError != null) failureListState else listState
-    val topBarOffset = rememberLazyListTopBarOffset(topBarListState, scrollBehavior)
     BarBlurHost(bottomBarBlurEnabled = false, topBarBlurEnabled = settings.blurTopBar.value) {
         Scaffold(topBar = {
             BlurredBar(topGradient = true) {
                 DashboardTopBar("大厅", scrollBehavior = scrollBehavior,
-                    isContentScrolled = topBarListState.canScrollBackward, visualContentOffset = topBarOffset)
+                    isContentScrolled = topBarListState.canScrollBackward)
             }
         }) { padding ->
             BarBackdropContent(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
@@ -154,7 +154,8 @@ fun HallPage(
 
 @Composable
 private fun UtilityCard(state: DormUiState, opening: FeeProject?, openingTarget: FeeRoomBinding?, onRefresh: () -> Unit,
-    onSwitch: () -> Unit, onAdd: () -> Unit, onTemporaryPay: () -> Unit, onPay: (FeeProject, FeeRoomBinding) -> Unit) {
+    onSwitch: () -> Unit, onAdd: () -> Unit, onTemporaryPay: () -> Unit,
+    onPay: (FeeProject, FeeRoomBinding, DormMeterKind?) -> Unit) {
     Card(Modifier.fillMaxWidth().testTag("hall-utility-card"), cornerRadius = 24.dp) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -237,7 +238,8 @@ private fun UnboundUtilityPanel(temporary: Boolean, enabled: Boolean, onClick: (
     Column(modifier.clip(RoundedCornerShape(18.dp)).background(panel).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(if (temporary) AppIcons.Bill else MiuixIcons.GridView, null, Modifier.size(17.dp), tint = accent)
+            if (temporary) Icon(AppIcons.Bill, null, Modifier.size(17.dp), tint = accent)
+            else Icon(rememberSymbolPainter(MiuixIcons.Symbol.GridView), null, Modifier.size(17.dp), tint = accent)
             Text(if (temporary) "临时缴费" else "房间管理", fontSize = 13.sp, lineHeight = 18.sp, color = ink)
         }
         Text(if (temporary) "无需绑定" else "常用房间", fontSize = 10.sp, lineHeight = 14.sp,
@@ -288,7 +290,7 @@ private fun UtilityPlaceholder() {
 
 @Composable
 private fun DormRoomContent(room: DormRoom, opening: FeeProject?, openingTarget: FeeRoomBinding?, onChoose: (FeeProject) -> Unit,
-    onPay: (FeeProject, FeeRoomBinding) -> Unit, readError: ReadError? = null, interactive: Boolean = true) {
+    onPay: (FeeProject, FeeRoomBinding, DormMeterKind?) -> Unit, readError: ReadError? = null, interactive: Boolean = true) {
     Column {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -343,7 +345,7 @@ private fun DormRoomContent(room: DormRoom, opening: FeeProject?, openingTarget:
                         }
                     }
                     ActionSurface(
-                        onClick = { onPay(project, meter.room) },
+                        onClick = { onPay(project, meter.room, meter.kind) },
                         enabled = interactive && !feeEntryOpening(opening, openingTarget, project, meter.room),
                         modifier = Modifier.fillMaxWidth().then(
                             if (room.meters.size == 1) Modifier.testTag("utility-single-recharge") else Modifier),

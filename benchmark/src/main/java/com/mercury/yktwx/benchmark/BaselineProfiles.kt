@@ -24,7 +24,14 @@ class BaselineProfiles {
         startFixture()
         device.visitMainPages()
         device.visitBillDetail()
+        device.visitBillOverlays()
         device.scrollBills()
+    }
+
+    @Test fun deviceScanner() = profile.collect(packageName = TARGET_PACKAGE, filterPredicate = ::productionRule) {
+        pressHome()
+        startFixture()
+        device.visitDeviceScanner()
     }
 }
 

@@ -7,6 +7,8 @@ import com.mercury.yktwx.ui.components.AppTopAppBar as TopAppBar
 import com.mercury.yktwx.ui.components.AppOverlayDialog as OverlayDialog
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -41,6 +43,10 @@ import com.mercury.yktwx.AvatarViewModel
 import com.mercury.yktwx.MyUiState
 import com.mercury.yktwx.HallViewModel
 import com.mercury.yktwx.LifeDevicesViewModel
+import com.mercury.yktwx.LifeScannerResult
+import com.mercury.yktwx.ScannerActivity
+import com.mercury.yktwx.ScannerAppearance
+import com.mercury.yktwx.ScannerWindowMotion
 import com.mercury.yktwx.Hui798ViewModel
 import com.mercury.yktwx.HellobikeViewModel
 import com.mercury.yktwx.HellobikeCardsState
@@ -50,6 +56,7 @@ import com.mercury.yktwx.analytics.*
 import com.mercury.yktwx.AppUpdateUiState
 import com.mercury.yktwx.DormUiState
 import com.mercury.yktwx.data.FeeRoomBinding
+import com.mercury.yktwx.data.DormMeterKind
 import com.mercury.yktwx.data.CampusCardAction
 import com.mercury.yktwx.data.FeeProject
 import com.mercury.yktwx.data.ReadEnvironment
@@ -58,6 +65,7 @@ import com.mercury.yktwx.data.UsageNotice
 import com.mercury.yktwx.data.PreferencesLoadState
 import com.mercury.yktwx.data.WechatRechargeLaunch
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -72,6 +80,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.app.ActivityOptionsCompat
+import androidx.camera.lifecycle.ProcessCameraProvider
 import com.mercury.yktwx.BillViewModel
 import com.mercury.yktwx.PaymentViewModel
 import com.mercury.yktwx.PaymentUiState
@@ -85,16 +95,19 @@ import kotlinx.serialization.Serializable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
-import top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope
 import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
 import top.yukonga.miuix.kmp.basic.*
-import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private enum class AuthPage : NavKey { Restoring, Login, Main }
+
+private fun <T> StateFlow<T>.observeLatest(collected: State<T>): T {
+    collected.value
+    return value
+}
 
 @Composable
 fun YktApp(settings: ThemeSettings, viewModel: PaymentViewModel, billViewModel: BillViewModel, consent: UsageConsent? = null,
@@ -106,16 +119,14 @@ fun YktApp(settings: ThemeSettings, viewModel: PaymentViewModel, billViewModel: 
         }
         return
     }
-    val mode = when (settings.themeMode.value) {
-        1 -> ColorSchemeMode.Light
-        2 -> ColorSchemeMode.Dark
-        else -> ColorSchemeMode.System
-    }
+    val mode = themeColorSchemeMode(settings.themeMode.value)
     AppTheme(mode, settings.accentMode.value, glassStyle = settings.glassStyle.value) {
         val state by viewModel.state.collectAsStateWithLifecycle()
         val session by viewModel.sessionState.collectAsStateWithLifecycle()
         val authenticated = if (state.preview) !state.needsLogin else session.username != null
         val agreed = consent?.accepted != false
+        val firstRunNotice = consent?.needsFirstRunNotice == true
+        val showSetup = firstRunNotice || agreed && consent?.setupPending == true
         val updateModel: AppUpdateViewModel = viewModel()
         val updateState by updateModel.state.collectAsStateWithLifecycle()
         val updateInstall = rememberUpdateInstallAction(updateModel)
@@ -124,22 +135,32 @@ fun YktApp(settings: ThemeSettings, viewModel: PaymentViewModel, billViewModel: 
             allowed = consent?.accepted == true && !state.preview && !LocalInspectionMode.current,
             channel = settings.updateChannel.value)
         val activity = LocalActivity.current
+        val exitApp: () -> Unit = { if (onExit != null) onExit() else activity?.finishAndRemoveTask() }
         Scaffold(modifier = Modifier.semantics { testTagsAsResourceId = true }) {
           AppearanceBackdropContent {
             if (!updateState.ready) {
                 PreferencesEntry(updateState.loadFailure, updateModel::retryLoading)
-            } else if (!agreed) {
+            } else if (!agreed && !firstRunNotice) {
                 // Life model constructors recover orders over the network. Defer the
                 // business composition, navigation and payment launches until agreement.
                 ConsentEntryPage(settings, state, authenticated)
-            } else if (updateState.required) {
+            } else if (agreed && updateState.required) {
                 Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface))
                 AppUpdateDialog(updateState, onDownload = updateInstall, onDismiss = {})
             } else {
-                ApprovedApp(settings, viewModel, billViewModel, consent, state, authenticated, updateModel, updateState, updateInstall)
+                OobeExit(showSetup, home = {
+                    ApprovedApp(settings, viewModel, billViewModel, consent, state, authenticated, updateModel, updateState, updateInstall)
+                }) { active ->
+                    if (consent != null) FirstRunSetup(settings, consent, viewModel, state, authenticated, exitApp, active,
+                        updateNotice = { interactive ->
+                            InlineUpdateNotice(updateState.copy(noticeVisible = agreed && updateState.noticeVisible),
+                                updateModel::openDetails, updateModel::dismissNotice, bottomSpacing = 18.dp, enabled = interactive)
+                        })
+                    if (active && agreed) AppUpdateDialog(updateState, onSkip = updateModel::skip, onDownload = updateInstall,
+                        onDismiss = updateModel::ignore)
+                }
             }
-            if (consent != null && updateState.ready) RequiredUsageConsent(consent,
-                onExit = { if (onExit != null) onExit() else activity?.finishAndRemoveTask() })
+            if (consent != null && !showSetup && updateState.ready) RequiredUsageConsent(consent, onExit = exitApp)
           }
         }
     }
@@ -332,7 +353,7 @@ private fun RequiredUsageConsent(consent: UsageConsent, onExit: () -> Unit) {
         }
     }
     fun exit() { if (!saving && !consent.accepted) onExit() }
-    UsageNoticeSheet(show = !consent.accepted, onDismiss = ::exit, saving = saving, error = error, onAgree = {
+    fun agree() {
         if (!saving && !consent.accepted) {
             saving = true; error = null
             scope.launch {
@@ -342,7 +363,8 @@ private fun RequiredUsageConsent(consent: UsageConsent, onExit: () -> Unit) {
                 finally { saving = false }
             }
         }
-    })
+    }
+    UsageNoticeSheet(show = !consent.accepted, onDismiss = ::exit, saving = saving, error = error, onAgree = ::agree)
     BackHandler(enabled = !consent.accepted) { exit() }
 }
 
@@ -389,6 +411,13 @@ private fun MainContent(
     onInstallUpdate: () -> Unit,
 ) {
     val context = LocalContext.current
+    var scannerScope by rememberSaveable { mutableStateOf<String?>(null) }
+    var scannerOpen by rememberSaveable(navigation.scope) { mutableStateOf(false) }
+    var scannerResult by rememberSaveable(stateSaver = LifeScannerResult.StateSaver) { mutableStateOf<LifeScannerResult?>(null) }
+    val scannerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        scannerOpen = false
+        scannerResult = LifeScannerResult.read(result.resultCode, result.data)
+    }
     val paymentSuccess by viewModel.paymentSuccess.collectAsStateWithLifecycle()
     val rechargeState by rechargeModel.state.collectAsStateWithLifecycle()
     val feeState by feeModel.state.collectAsStateWithLifecycle()
@@ -400,12 +429,15 @@ private fun MainContent(
     val avatarState by avatarModel.state.collectAsStateWithLifecycle()
     val collectedDormState by dormModel.state.collectAsStateWithLifecycle()
     val lifeModel: LifeDevicesViewModel = viewModel()
-    val lifeState by lifeModel.state.collectAsStateWithLifecycle()
+    val lifeCollected = lifeModel.state.collectAsStateWithLifecycle()
+    val lifeState by lifeCollected
     val hui798Model: Hui798ViewModel = viewModel()
-    val hui798State by hui798Model.state.collectAsStateWithLifecycle()
+    val hui798Collected = hui798Model.state.collectAsStateWithLifecycle()
+    val hui798State by hui798Collected
     val hellobikeModel: HellobikeViewModel = viewModel(key = "hellobike-${state.preview}")
     LaunchedEffect(hellobikeModel, state.preview) { hellobikeModel.initialize(state.preview) }
-    val hellobikeState by hellobikeModel.state.collectAsStateWithLifecycle()
+    val hellobikeCollected = hellobikeModel.state.collectAsStateWithLifecycle()
+    val hellobikeState by hellobikeCollected
     val hellobikeCardsState by hellobikeModel.cards.state.collectAsStateWithLifecycle()
     val pangguiConnection by lifeModel.accountConnection.collectAsStateWithLifecycle()
     val hui798Connection by hui798Model.accountConnection.collectAsStateWithLifecycle()
@@ -602,13 +634,43 @@ private fun MainContent(
     fun close() {
         if (isActive) navigation.close()
     }
-    fun openLifeScanner() {
-        if (!isActive ||
-            lifeState.waterBusy || lifeState.laundryBusy || hui798State.busy || hellobikeState.busy ||
-            lifeState.paymentLaunch != null || hellobikeState.paymentInFlight) return
-        if (!allowOnlineEntry(context, networkState.value.online, state.preview)) return
-        lifeModel.openUnifiedScan()
-        navigation.showLife(Screen.LifeDevice())
+    fun lifeCommandRunning(): Boolean {
+        val panggui = lifeModel.state.value
+        val bike = hellobikeModel.state.value
+        return panggui.waterBusy || panggui.laundryBusy || panggui.paymentLaunch != null ||
+            hui798Model.state.value.busy || bike.busy || bike.paymentInFlight
+    }
+    fun openLifeScanner(): Boolean {
+        if (!isActive || scannerOpen || lifeCommandRunning()) return false
+        if (!allowOnlineEntry(context, networkState.value.online, state.preview)) return false
+        scannerOpen = true
+        scannerScope = navigation.scope
+        // The provider future is process-owned; requesting it here overlaps CameraX setup
+        // with Activity creation and the window transition.
+        runCatching { ProcessCameraProvider.getInstance(context) }
+        return try {
+            val transitionStyle = settings.navTransitionStyle.value.coerceIn(0, 2)
+            val motion = ScannerWindowMotion.forStyle(transitionStyle)
+            val appearance = ScannerAppearance(
+                themeMode = settings.themeMode.value,
+                accentMode = settings.accentMode.value,
+                glassStyle = settings.glassStyle.value,
+            )
+            scannerLauncher.launch(
+                ScannerActivity.intent(context, transitionStyle, appearance),
+                ActivityOptionsCompat.makeCustomAnimation(
+                    context,
+                    motion.openEnter,
+                    motion.openExit,
+                ),
+            )
+            true
+        } catch (_: Exception) {
+            scannerOpen = false
+            scannerScope = null
+            Toast.makeText(context, "无法启动相机", Toast.LENGTH_SHORT).show()
+            false
+        }
     }
     fun connectLifeAccount() {
         if (!isActive || layers.isNotEmpty()) return
@@ -646,38 +708,72 @@ private fun MainContent(
             LifeProvider.Hellobike -> hellobikeModel.checkAccount(force = true)
         }
     }
+    // Sources and navigation must use the same complete key; expansion matches routes by value.
+    fun lifeSessionRoute(provider: LifeProvider, feature: LifeFeature, sessionId: String): Screen.LifeDevice =
+        Screen.LifeDevice(provider, feature, sessionId = sessionId,
+            account = when (provider) {
+                LifeProvider.Panggui -> lifeModel.restorationOwner
+                LifeProvider.Hui798 -> hui798Model.restorationOwner
+                LifeProvider.Hellobike -> hellobikeModel.restorationOwner
+            }, skuId = if (provider == LifeProvider.Panggui) when (feature) {
+                LifeFeature.Water -> lifeState.waterSessions.firstOrNull { it.sessionId == sessionId }?.skuId
+                LifeFeature.Laundry -> lifeState.laundrySessions.firstOrNull { it.sessionId == sessionId }?.skuId
+                LifeFeature.Ride -> null
+            }?.takeIf(String::isNotBlank) else null)
     fun openLifeSession(feature: LifeFeature, sessionId: String) {
         if (!isActive) return
         if (!allowOnlineEntry(context, networkState.value.online, state.preview)) return
-        lifeModel.openSession(feature, sessionId)
-        navigation.showLife(Screen.LifeDevice(LifeProvider.Panggui, feature, sessionId = sessionId, account = lifeModel.restorationOwner))
+        if (!lifeModel.openSession(feature, sessionId)) return
+        navigation.showLife(lifeSessionRoute(LifeProvider.Panggui, feature, sessionId), LifeEntryOrigin.User)
     }
     fun openHui798Session(id: String) {
         if (!isActive || hui798State.busy) return
         if (!allowOnlineEntry(context, networkState.value.online, state.preview)) return
-        hui798Model.openSession(id)
-        navigation.showLife(Screen.LifeDevice(LifeProvider.Hui798, LifeFeature.Water, sessionId = id, account = hui798Model.restorationOwner))
+        if (!hui798Model.openSession(id)) return
+        navigation.showLife(lifeSessionRoute(LifeProvider.Hui798, LifeFeature.Water, id), LifeEntryOrigin.User)
     }
     fun openHellobikeSession(id: String) {
         if (!isActive || hellobikeState.busy || hellobikeState.paymentInFlight || !allowOnlineEntry(context, networkState.value.online, state.preview)) return
-        hellobikeModel.openSession(id)
-        navigation.showLife(Screen.LifeDevice(LifeProvider.Hellobike, LifeFeature.Ride, sessionId = id, account = hellobikeModel.restorationOwner))
+        if (!hellobikeModel.openSession(id)) return
+        navigation.showLife(lifeSessionRoute(LifeProvider.Hellobike, LifeFeature.Ride, id), LifeEntryOrigin.User)
     }
-    fun scannedLifeDevice(raw: String, manualRoute: DeviceScanRoute? = null) {
-        if (!isActive || lifeProvider != LifeProvider.Panggui || layers.lastOrNull() !is Screen.LifeDevice ||
-            hui798State.busy || lifeState.waterBusy || lifeState.laundryBusy || hellobikeState.busy || hellobikeState.paymentInFlight) return
-        val route = manualRoute ?: UnifiedDeviceCode.identify(raw)
-        when (route?.provider) {
+    LaunchedEffect(scannerResult, isActive, navigation.scope, foreground, lifeState.restoring, hui798State.restoring,
+        hellobikeState.restoring) {
+        val result = scannerResult ?: return@LaunchedEffect
+        if (!isActive || !foreground) return@LaunchedEffect
+        if (scannerScope != navigation.scope) {
+            scannerResult = null
+            return@LaunchedEffect
+        }
+        val route = result.route()
+        if (route == null) {
+            scannerResult = null
+            Toast.makeText(context, "未识别到支持的设备", Toast.LENGTH_SHORT).show()
+            return@LaunchedEffect
+        }
+        // An Activity result can arrive after process recreation, before the platform store loads.
+        val restoring = when (route.provider) {
+            LifeProvider.Panggui -> lifeModel.state.value.restoring
+            LifeProvider.Hui798 -> hui798Model.state.value.restoring
+            LifeProvider.Hellobike -> hellobikeModel.state.value.restoring
+        }
+        if (restoring) return@LaunchedEffect
+        scannerResult = null
+        val opened = !lifeCommandRunning() && when (route.provider) {
+            LifeProvider.Panggui -> lifeModel.restoreDevice(route.feature, route.code, null)
             LifeProvider.Hui798 -> hui798Model.openDevice(route.code)
             LifeProvider.Hellobike -> hellobikeModel.openDevice(route.code)
-            else -> lifeModel.scanned(raw)
         }
-        if (route != null) navigation.showLife(Screen.LifeDevice(route.provider, route.feature, deviceId = route.code,
+        if (!opened) {
+            Toast.makeText(context, "正在处理请求，请稍后重试", Toast.LENGTH_SHORT).show()
+            return@LaunchedEffect
+        }
+        navigation.showLife(Screen.LifeDevice(route.provider, route.feature, deviceId = route.code,
             account = when (route.provider) {
                 LifeProvider.Panggui -> lifeModel.restorationOwner
                 LifeProvider.Hui798 -> hui798Model.restorationOwner
                 LifeProvider.Hellobike -> hellobikeModel.restorationOwner
-            }))
+            }), LifeEntryOrigin.Scanner)
     }
     // Apply a restored route only after its encrypted platform store is ready.
     LaunchedEffect(lifeRoute, lifeState.paymentRestorePending, hellobikeState.paymentRestorePending, lifeState.cancelOrderConfirmation) {
@@ -696,7 +792,10 @@ private fun MainContent(
         LifeProvider.Hui798 -> hui798Model.restorationOwner
         LifeProvider.Hellobike -> hellobikeModel.restorationOwner
     }
-    LaunchedEffect(lifeRoute, lifeStoreReady, lifeOwner, foreground, isActive, network.online) {
+    // Provider state is part of the key so a temporary busy command is retried when it becomes idle;
+    // a busy provider is a temporary refusal, not proof that the saved record is gone.
+    LaunchedEffect(lifeRoute, lifeStoreReady, lifeOwner, foreground, isActive, network.online,
+        lifeState, hui798State, hellobikeState) {
         val route = lifeRoute ?: return@LaunchedEffect
         if (!isActive || !foreground || !lifeStoreReady) return@LaunchedEffect
         if (!navigation.needsLifeRestore(route)) {
@@ -714,7 +813,7 @@ private fun MainContent(
         }
         when (result) {
             LifeRouteRestore.Restored -> navigation.lifeRestored()
-            LifeRouteRestore.WaitingForAccount, LifeRouteRestore.WaitingForNetwork -> Unit
+            LifeRouteRestore.WaitingForAccount, LifeRouteRestore.WaitingForNetwork, LifeRouteRestore.WaitingForIdle -> Unit
             LifeRouteRestore.AccountChanged, LifeRouteRestore.Missing -> {
                 when (route.provider) {
                     LifeProvider.Panggui -> lifeModel.discardRestoredPayment()
@@ -728,31 +827,25 @@ private fun MainContent(
         }
     }
 
-    // Keep stable route parameters in sync as a device becomes an order. No business calls here.
-    LaunchedEffect(lifeRoute, lifeState, hui798State, hellobikeState) {
+    // Route is a one-way projection of state; it never gates rendering or state transitions.
+    LaunchedEffect(lifeRoute, lifeStoreReady, lifeOwner, isActive, lifeState, hui798State, hellobikeState) {
         val route = lifeRoute ?: return@LaunchedEffect
         if (!isActive || !lifeStoreReady || navigation.needsLifeRestore(route) || route.account != null && route.account != lifeOwner) return@LaunchedEffect
         val current = when (route.provider) {
-            LifeProvider.Panggui -> {
-                val session = if (lifeState.feature == LifeFeature.Water) lifeState.water?.sessionId else lifeState.laundry?.sessionId
-                Screen.LifeDevice(feature = lifeState.feature, sessionId = session.takeUnless { lifeState.scanning },
-                    deviceId = lifeState.scannedSerial.takeIf { !lifeState.scanning && session == null },
-                    account = lifeModel.restorationOwner, skuId = lifeState.selectedSkuId.takeIf(String::isNotBlank))
-            }
-            LifeProvider.Hui798 -> route.copy(sessionId = hui798State.selectedSessionId,
-                deviceId = hui798State.scannedDeviceId.takeIf { hui798State.selectedSessionId == null }, account = hui798Model.restorationOwner)
-            LifeProvider.Hellobike -> route.copy(sessionId = hellobikeState.selectedSessionId,
-                deviceId = hellobikeState.scannedBikeNo.takeIf { hellobikeState.selectedSessionId == null }, account = hellobikeModel.restorationOwner)
-        }
-        if (current != route) navigation.showLife(current)
+            LifeProvider.Panggui -> projectLifeRoute(route, lifeModel.state.value, lifeOwner)
+            LifeProvider.Hui798 -> projectLifeRoute(route, hui798Model.state.value, lifeOwner)
+            LifeProvider.Hellobike -> projectLifeRoute(route, hellobikeModel.state.value, lifeOwner)
+        } ?: return@LaunchedEffect
+        if (current != route) navigation.updateLife(current)
     }
-    fun openFee(project: FeeProject, requestedRoom: FeeRoomBinding? = null, saveOnly: Boolean = false) {
+    fun openFee(project: FeeProject, requestedRoom: FeeRoomBinding? = null, saveOnly: Boolean = false,
+        meterKind: DormMeterKind? = null) {
         if (!isActive) return
         if (!allowOnlineEntry(context, networkState.value.online, state.preview)) return
         rechargeModel.dismiss()
         cardModel.dismiss()
         passwordModel.dismiss()
-        feeModel.open(project, state.username, state.preview, requestedRoom, saveOnly)
+        feeModel.open(project, state.username, state.preview, requestedRoom, saveOnly, meterKind)
     }
     fun openBillStats() {
         if (!isActive) return
@@ -797,6 +890,12 @@ private fun MainContent(
         else -> NavSwipeDirection.LeftToRight
     }
     val navigationTransition = miuixNavigationTransition(settings.navTransitionStyle.value)
+    val lifeTransition = remember(navigationTransition, navigation.lifeEntryOrigin) {
+        when (navigation.lifeEntryOrigin) {
+            LifeEntryOrigin.Scanner, LifeEntryOrigin.Restored -> scannerNavigationTransition(navigationTransition)
+            LifeEntryOrigin.User, null -> navigationTransition
+        }
+    }
     val navigationEffects = rememberMiuixNavigationEffects(wideScreen = wideScreen, transitionStyle = settings.navTransitionStyle.value)
     CompositionLocalProvider(LocalReadOffline provides (network.online == false)) {
         // Chrome stays outside page transitions; glass chrome samples the pane beneath it.
@@ -812,12 +911,13 @@ private fun MainContent(
                 transition = navigationTransition,
                 effects = navigationEffects,
             ) {
-                appEntries(swipeDirection) { screen ->
-                    Box(Modifier.fillMaxSize().mainNavigationPageInsets()) {
+                appEntries(swipeDirection, lifeTransition) { screen ->
+                    Box(Modifier.fillMaxSize().mainNavigationPageInsets()
+                        .then(if (screen is Screen.LifeDevice) Modifier.testTag("life-device-route") else Modifier)) {
                         if (screen == Screen.Main) {
                             BarBlurHost(settings.blurBottomBar.value, false) {
                                 MainNavigationScaffold(settings, tabs.selectedPage, tabs::animateToPage, railOutside = true,
-                                    onScan = ::openLifeScanner,
+                                    onScan = { openLifeScanner() },
                                     scanEnabled = isActive && !lifeState.waterBusy && !lifeState.laundryBusy && !hui798State.busy &&
                                         !hellobikeState.busy && lifeState.paymentLaunch == null && !hellobikeState.paymentInFlight)
                                     { padding ->
@@ -846,17 +946,14 @@ private fun MainContent(
                                                     rechargeLoading = rechargeState.loading && !rechargeState.visible,
                                                     isActive = paymentPageSelected && !paymentPageCovered,
                                                     isVisible = paymentPageSelected,
-                                                    onScan = ::openLifeScanner,
+                                                    onScan = { openLifeScanner() },
                                                     showScanAction = !settings.floatingBottomBar.value || shouldShowMainNavigationRail(settings),
                                                     scanEnabled = !lifeState.waterBusy && !lifeState.laundryBusy && !hui798State.busy && !hellobikeState.busy &&
                                                         lifeState.paymentLaunch == null && !hellobikeState.paymentInFlight,
-                                                    lifeLoginRequired = !lifeState.restoring && lifeState.connectedPhone.isBlank(),
                                                     lifeLoginExpired = pangguiConnection.status == LifeAccountStatus.Expired,
                                                     onLifeLogin = ::connectLifeAccount,
-                                                    hui798LoginRequired = !hui798State.restoring && !hui798State.connected,
                                                     hui798LoginExpired = hui798Connection.status == LifeAccountStatus.Expired,
                                                     onHui798Login = ::connectHui798Account,
-                                                    hellobikeLoginRequired = !hellobikeState.restoring && !hellobikeState.connected,
                                                     hellobikeLoginExpired = hellobikeConnection.status == LifeAccountStatus.Expired,
                                                     onHellobikeLogin = ::connectHellobikeAccount,
                                                     additionalLifeEntries = hui798State.sessions.filter { it.active }.map { session -> LifeDeviceStatusEntry(LifeFeature.Water,
@@ -867,15 +964,20 @@ private fun MainContent(
                                                             else -> "用水中"
                                                         }, session.device.name, "慧生活798", "hui798-${session.sessionId}", !session.active,
                                                         progress = if (session.active) null else 1f, dismissible = session.canDismissRecord(hui798State.sessionErrors[session.sessionId]),
-                                                        onOpen = { openHui798Session(session.sessionId) }, onDismiss = { hui798Model.dismissSession(session.sessionId) }) } +
+                                                        onOpen = { openHui798Session(session.sessionId) },
+                                                        route = lifeSessionRoute(LifeProvider.Hui798, LifeFeature.Water, session.sessionId),
+                                                        onDismiss = { hui798Model.dismissSession(session.sessionId) }) } +
                                                         hellobikeState.sessions.map { session -> LifeDeviceStatusEntry(LifeFeature.Ride,
                                                             hellobikeState.sessionErrors[session.sessionId]?.let { "状态异常" } ?: session.title,
                                                             "哈啰单车", session.region?.label.orEmpty().ifBlank { "哈啰" }, "hellobike-${session.sessionId}",
                                                             completed = session.dismissible, progress = if (session.dismissible) 1f else null,
                                                             dismissible = session.canDismissRecord(hellobikeState.sessionErrors[session.sessionId]),
-                                                            onOpen = { openHellobikeSession(session.sessionId) }, onDismiss = { hellobikeModel.dismissSession(session.sessionId) }) },
+                                                            onOpen = { openHellobikeSession(session.sessionId) },
+                                                            route = lifeSessionRoute(LifeProvider.Hellobike, LifeFeature.Ride, session.sessionId),
+                                                            onDismiss = { hellobikeModel.dismissSession(session.sessionId) }) },
                                                     waterSessions = lifeState.waterSessions, laundrySessions = lifeState.laundrySessions,
                                                     lifeSessionErrors = lifeState.sessionErrors,
+                                                    lifeSessionRoute = { feature, sessionId -> lifeSessionRoute(LifeProvider.Panggui, feature, sessionId) },
                                                     onOpenLifeSession = ::openLifeSession,
                                                     onDismissLifeSession = lifeModel::dismissSession,
                                                     onUnlost = {
@@ -899,7 +1001,9 @@ private fun MainContent(
                                                     dorm = dormState,
                                                     isActive = isActive && pagerState.currentPage == 1 && layers.isEmpty(),
                                                     onRefreshDorm = dormModel::refresh,
-                                                    onOpenDormFee = { project, target -> openFee(project, target) },
+                                                    onOpenDormFee = { project, target, kind ->
+                                                        openFee(project, target, meterKind = kind)
+                                                    },
                                                     onSelectRoom = dormModel::selectRoom, onRemoveRoom = dormModel::remove,
                                                     onAddRoom = { openFee(it, saveOnly = true) },
                                                     feeOpening = feeOpening, feeOpeningTarget = feeTarget,
@@ -970,6 +1074,7 @@ private fun MainContent(
                                     HallFeeDialog(
                                         state = feeState, visible = isActive && dormPaymentVisible,
                                         project = feeProject, fixedTarget = feeTarget, saveOnly = feeSaveOnly,
+                                        meterKind = feeEntry?.meterKind,
                                         onDismiss = feeModel::dismiss,
                                         onSelect = feeModel::select,
                                         onRetry = feeModel::retry,
@@ -1018,15 +1123,35 @@ private fun MainContent(
                                         Button(::close) { Text("返回") }
                                     }
                                 } else when (screen.provider) {
-                                    LifeProvider.Hui798 -> Hui798DevicePage(hui798State, settings, hui798Model,
-                                        active = isActive && backStack.lastOrNull() == screen, onScan = ::openLifeScanner, onBack = ::close)
-                                    LifeProvider.Hellobike -> HellobikeDevicePage(hellobikeState, settings, hellobikeModel,
-                                        active = isActive && backStack.lastOrNull() == screen, onScan = ::openLifeScanner, onBack = ::close)
-                                    LifeProvider.Panggui -> LifeDevicePage(lifeState, settings, lifeModel,
-                                        // Read the live stack so camera ownership ends when the pop commits.
-                                        active = isActive && backStack.lastOrNull() == screen, onBack = ::close,
-                                        onScanned = { scannedLifeDevice(it) }, onManualScanned = { scannedLifeDevice(it.code, manualRoute = it) },
-                                        previewStartAllowed = !LocalNavTransitionScope.current.isRunning)
+                                    LifeProvider.Hui798 -> Hui798DevicePage(hui798Model.state.observeLatest(hui798Collected), settings, hui798Model,
+                                        active = isActive && backStack.lastOrNull() == screen, onScan = { openLifeScanner() }, onBack = ::close)
+                                    LifeProvider.Hellobike -> HellobikeDevicePage(hellobikeModel.state.observeLatest(hellobikeCollected), settings, hellobikeModel,
+                                        active = isActive && backStack.lastOrNull() == screen, onScan = { openLifeScanner() }, onBack = ::close)
+                                    LifeProvider.Panggui -> {
+                                        val state = lifeModel.state.observeLatest(lifeCollected)
+                                        if (state.scanning) {
+                                            // Old saved scan routes and exception rescans use the same Activity entry.
+                                            // Only leave the page once the camera really opened; otherwise keep a retry.
+                                            var scannerFailed by remember(screen) { mutableStateOf(false) }
+                                            fun requestScanner() {
+                                                scannerFailed = !openLifeScanner()
+                                                if (!scannerFailed) navigation.close()
+                                            }
+                                            LaunchedEffect(screen, isActive, foreground) {
+                                                if (isActive && foreground && backStack.lastOrNull() == screen) requestScanner()
+                                            }
+                                            Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface),
+                                                contentAlignment = Alignment.Center) {
+                                                if (scannerFailed) Button(onClick = {
+                                                    // A restored true from a dead process must not block an explicit retry.
+                                                    scannerOpen = false
+                                                    requestScanner()
+                                                }) { Text("重新扫码") }
+                                            }
+                                        } else LifeDevicePage(state, settings, lifeModel,
+                                            active = isActive && backStack.lastOrNull() == screen, onBack = ::close,
+                                            onRequestScan = { openLifeScanner() })
+                                    }
                                 }
                                 else -> SecondaryPage(
                                     screen = screen,
@@ -1100,14 +1225,12 @@ private fun SecondaryPage(
     }
     val scroll = MiuixScrollBehavior(rememberTopAppBarState())
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val topBarOffset = rememberLazyListTopBarOffset(listState, scroll)
     BarBlurHost(false, settings.blurTopBar.value) {
         Scaffold(topBar = {
             BlurredBar(topGradient = true) {
                 TopAppBar(title = title, largeTitle = title, color = Color.Transparent, scrollBehavior = scroll,
                     modifier = if (screen == Screen.Theme) Modifier.testTag("theme-top-bar") else Modifier,
                     isContentScrolled = listState.canScrollBackward,
-                    visualContentOffset = topBarOffset,
                     navigationIcon = { IconButton(onClick = onBack) { AppBackIcon(contentDescription = "返回") } })
             }
         }) { padding ->

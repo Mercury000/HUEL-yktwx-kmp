@@ -227,6 +227,15 @@ class LifeDeviceApiTest {
         assertEquals(4, calls.size)
     }
 
+    @Test fun nullWaterAndShowerSyncDataAreValidPendingReads() = runBlocking {
+        val service = api(mapOf(
+            "/goods/water/sync" to """{"code":0,"data":null}""",
+            "/goods/shower/sync" to """{"code":0,"data":null}"""
+        ), mutableListOf())
+        assertNull(service.water("33", "test-token"))
+        assertNull(service.shower("33", "test-token"))
+    }
+
     @Test fun zeroDeviceConsumptionIsExplicitAndMissingAmountIsNotZero() = runBlocking {
         for ((amount, zero) in listOf("0" to true, "\"0.00\"" to true, "null" to false, "1" to false,
             null to false, "\"unknown\"" to false)) {
@@ -247,7 +256,7 @@ class LifeDeviceApiTest {
         "/payChannelRoute/afterPay" to """{"code":0,"data":[{"method":15,"methodName":"支付宝支付","useStatus":true,"needOpenFlag":false},{"method":53,"methodName":"云闪付免密支付","useStatus":true,"needOpenFlag":false}]}""",
     )
 
-    @Test fun absentCapabilityFieldsStayUnknownAndDoNotInventADeviceOrChannelRejection() = runBlocking {
+    @Test fun absentChannelCapabilityFieldsUseOfficialDefaultsAndDoNotInventARejection() = runBlocking {
         val responses = showerResponses().toMutableMap()
         responses["/goods/normal/details"] = responses.getValue("/goods/normal/details")
             .replace(",\"isBluetooth\":0", "").replace(",\"supportAppUserFinish\":true", "")
@@ -257,7 +266,7 @@ class LifeDeviceApiTest {
             .replace(",\"useStatus\":true", "").replace(",\"needOpenFlag\":false", "")
         val device = api(responses, mutableListOf()).device("test-shower-sn", "test-token")
         assertNull(device.bluetooth); assertNull(device.supportsFinish); assertNull(device.skus.single().available)
-        assertNull(device.alipay!!.available); assertNull(device.alipay!!.needsOpen); assertNull(device.startError)
+        assertEquals(true, device.alipay!!.available); assertEquals(false, device.alipay!!.needsOpen); assertNull(device.startError)
     }
     @Test fun absentHealthResultDoesNotInventAFaultAndPromotionMetadataDoesNotBlockAQuote() = runBlocking {
         for (data in listOf("null", "{}", "{\"msgId\":\"sync-1\"}")) {
@@ -308,7 +317,7 @@ class LifeDeviceApiTest {
         assertEquals(WaterUnlock("shower-message", "shower-order"), unlock)
         assertEquals(WaterReading(1, 2, unlock.orderNo), service.shower("outlet-1", "test-token"))
         service.endShower("shower-device", unlock.orderNo, "test-token")
-        assertTrue(service.water("outlet-1", "test-token").zeroConsumption)
+        assertTrue(service.water("outlet-1", "test-token")!!.zeroConsumption)
         assertEquals(mapOf("skuId" to "outlet-1", "promotions" to LifeDeviceProtocol.Promotions, "token" to "test-token"),
             calls.single { it.url.path.endsWith("unlock") }.form())
         assertEquals(mapOf("goodsId" to "shower-device", "orderNo" to unlock.orderNo, "token" to "test-token"),

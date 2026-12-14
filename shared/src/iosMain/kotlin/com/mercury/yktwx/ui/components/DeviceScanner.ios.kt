@@ -4,18 +4,40 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.UIKitView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.mercury.yktwx.platform.PlatformContext
+import com.mercury.yktwx.platform.platformOpenAppSettings
+import com.mercury.yktwx.ui.components.AppTextButton as TextButton
 import kotlinx.cinterop.ExperimentalForeignApi
+import platform.AVFoundation.AVAuthorizationStatusAuthorized
+import platform.AVFoundation.AVAuthorizationStatusNotDetermined
 import platform.AVFoundation.AVCaptureConnection
 import platform.AVFoundation.AVCaptureDevice
 import platform.AVFoundation.AVCaptureDeviceInput
@@ -23,19 +45,48 @@ import platform.AVFoundation.AVCaptureMetadataOutput
 import platform.AVFoundation.AVCaptureMetadataOutputObjectsDelegateProtocol
 import platform.AVFoundation.AVCaptureOutput
 import platform.AVFoundation.AVCaptureSession
+import platform.AVFoundation.AVCaptureTorchModeOff
+import platform.AVFoundation.AVCaptureTorchModeOn
 import platform.AVFoundation.AVCaptureVideoPreviewLayer
 import platform.AVFoundation.AVLayerVideoGravityResizeAspectFill
 import platform.AVFoundation.AVMediaTypeVideo
 import platform.AVFoundation.AVMetadataMachineReadableCodeObject
 import platform.AVFoundation.AVMetadataObjectTypeCode128Code
 import platform.AVFoundation.AVMetadataObjectTypeQRCode
+import platform.AVFoundation.authorizationStatusForMediaType
+import platform.AVFoundation.hasTorch
+import platform.AVFoundation.requestAccessForMediaType
+import platform.AVFoundation.torchMode
+import platform.AVFoundation.videoZoomFactor
+import platform.CoreGraphics.CGRectMake
 import platform.QuartzCore.CATransaction
 import platform.UIKit.UIColor
 import platform.UIKit.UIView
+import platform.darwin.DISPATCH_QUEUE_PRIORITY_DEFAULT
 import platform.darwin.NSObject
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_global_queue
 import platform.darwin.dispatch_get_main_queue
-import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Text
+
+@OptIn(ExperimentalForeignApi::class)
+private class CameraPreviewView(
+    private val previewLayer: AVCaptureVideoPreviewLayer,
+) : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
+    init {
+        backgroundColor = UIColor.blackColor
+        previewLayer.videoGravity = AVLayerVideoGravityResizeAspectFill
+        layer.addSublayer(previewLayer)
+    }
+
+    override fun layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        previewLayer.frame = bounds
+        CATransaction.commit()
+    }
+}
 
 @OptIn(ExperimentalForeignApi::class)
 @Composable
@@ -49,7 +100,22 @@ internal actual fun DeviceScanner(
 ) {
     val currentOnScanned = rememberUpdatedState(onScanned)
     val currentAllowed = rememberUpdatedState(recognitionStartAllowed)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var resumed by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    var authStatus by remember { mutableStateOf(AVCaptureDevice.authorizationStatusForMediaType(AVMediaTypeVideo)) }
+    val granted = authStatus == AVAuthorizationStatusAuthorized
+    var asked by rememberSaveable { mutableStateOf(false) }
+    var torch by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var previewReady by remember { mutableStateOf(false) }
+    var cameraError by remember { mutableStateOf<String?>(null) }
+    var flashAvailable by remember { mutableStateOf<Boolean?>(null) }
+    var captureDevice by remember { mutableStateOf<AVCaptureDevice?>(null) }
+    var configured by remember { mutableStateOf(false) }
+    var delivered by remember(active, attempt) { mutableStateOf(false) }
     val session = remember { AVCaptureSession() }
+    val sessionQueue = remember { dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT.toLong(), 0u) }
+
     val delegate = remember {
         object : NSObject(), AVCaptureMetadataOutputObjectsDelegateProtocol {
             override fun captureOutput(
@@ -57,79 +123,208 @@ internal actual fun DeviceScanner(
                 didOutputMetadataObjects: List<*>,
                 fromConnection: AVCaptureConnection,
             ) {
-                if (!currentAllowed.value) return
+                if (!currentAllowed.value || delivered) return
                 val value = didOutputMetadataObjects
                     .filterIsInstance<AVMetadataMachineReadableCodeObject>()
                     .firstOrNull { !it.stringValue.isNullOrBlank() }
                     ?.stringValue
                 if (value != null) {
+                    delivered = true
                     currentOnScanned.value(value)
                 }
             }
         }
     }
 
-    val cameraAvailable = remember {
-        runCatching {
-            val device = AVCaptureDevice.defaultDeviceWithMediaType(AVMediaTypeVideo) ?: return@runCatching false
-            val input = AVCaptureDeviceInput.deviceInputWithDevice(device, error = null) ?: return@runCatching false
-            if (session.canAddInput(input)) session.addInput(input)
-            val output = AVCaptureMetadataOutput()
-            if (session.canAddOutput(output)) {
-                session.addOutput(output)
-                output.setMetadataObjectsDelegate(delegate, queue = dispatch_get_main_queue())
-                output.metadataObjectTypes = listOf(AVMetadataObjectTypeQRCode, AVMetadataObjectTypeCode128Code)
+    fun requestCameraAccess() {
+        asked = true
+        AVCaptureDevice.requestAccessForMediaType(AVMediaTypeVideo) { ok ->
+            dispatch_async(dispatch_get_main_queue()) {
+                authStatus = AVCaptureDevice.authorizationStatusForMediaType(AVMediaTypeVideo)
+                if (!ok) cameraError = null
             }
-            true
-        }.getOrDefault(false)
+        }
     }
 
-    DisposableEffect(active, cameraAvailable) {
-        if (active && cameraAvailable && !session.isRunning()) {
-            session.startRunning()
-        } else if (!active && session.isRunning()) {
-            session.stopRunning()
+    LaunchedEffect(active, authStatus) {
+        if (active && authStatus == AVAuthorizationStatusNotDetermined && !asked) {
+            requestCameraAccess()
+        }
+    }
+
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            if (event == Lifecycle.Event.ON_RESUME) {
+                authStatus = AVCaptureDevice.authorizationStatusForMediaType(AVMediaTypeVideo)
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+
+    val cameraActive = granted && active && resumed
+
+    fun applyZoom(targetFactor: Double) {
+        val device = captureDevice ?: return
+        val maxZoom = device.activeFormat.videoMaxZoomFactor.coerceAtMost(6.0).coerceAtLeast(1.0)
+        val clamped = targetFactor.coerceIn(1.0, maxZoom)
+        if (device.lockForConfiguration(null)) {
+            device.videoZoomFactor = clamped
+            device.unlockForConfiguration()
+        }
+    }
+
+    LaunchedEffect(cameraActive, torch, captureDevice) {
+        val device = captureDevice ?: return@LaunchedEffect
+        if (!device.hasTorch) return@LaunchedEffect
+        if (device.lockForConfiguration(null)) {
+            device.torchMode = if (cameraActive && torch) AVCaptureTorchModeOn else AVCaptureTorchModeOff
+            device.unlockForConfiguration()
+        }
+    }
+
+    DisposableEffect(cameraActive, attempt) {
+        if (cameraActive) {
+            cameraError = null
+            dispatch_async(sessionQueue) {
+                if (!configured) {
+                    val setupOk = runCatching {
+                        val device = AVCaptureDevice.defaultDeviceWithMediaType(AVMediaTypeVideo)
+                            ?: return@runCatching false
+                        val input = AVCaptureDeviceInput.deviceInputWithDevice(device, error = null)
+                            ?: return@runCatching false
+                        session.beginConfiguration()
+                        if (session.canAddInput(input)) session.addInput(input)
+                        val output = AVCaptureMetadataOutput()
+                        if (session.canAddOutput(output)) {
+                            session.addOutput(output)
+                            output.setMetadataObjectsDelegate(delegate, queue = dispatch_get_main_queue())
+                            output.metadataObjectTypes = listOf(AVMetadataObjectTypeQRCode, AVMetadataObjectTypeCode128Code)
+                        }
+                        session.commitConfiguration()
+                        val hasTorch = device.hasTorch
+                        dispatch_async(dispatch_get_main_queue()) {
+                            captureDevice = device
+                            flashAvailable = hasTorch
+                            configured = true
+                        }
+                        true
+                    }.getOrDefault(false)
+                    if (!setupOk) {
+                        dispatch_async(dispatch_get_main_queue()) {
+                            cameraError = "当前设备未检测到可用摄像头"
+                            flashAvailable = false
+                            previewReady = false
+                        }
+                        return@dispatch_async
+                    }
+                }
+                if (!session.isRunning()) {
+                    session.startRunning()
+                }
+                dispatch_async(dispatch_get_main_queue()) {
+                    previewReady = session.isRunning()
+                }
+            }
+        } else {
+            previewReady = false
+            dispatch_async(sessionQueue) {
+                if (session.isRunning()) session.stopRunning()
+            }
         }
         onDispose {
-            if (session.isRunning()) session.stopRunning()
+            dispatch_async(sessionQueue) {
+                if (session.isRunning()) session.stopRunning()
+            }
         }
     }
 
-    Box(modifier.fillMaxSize().background(Color.Black)) {
-        if (cameraAvailable) {
-            UIKitView(
-                factory = {
-                    val view = UIView()
-                    view.backgroundColor = UIColor.blackColor
-                    val previewLayer = AVCaptureVideoPreviewLayer(session = session)
-                    previewLayer.videoGravity = AVLayerVideoGravityResizeAspectFill
-                    view.layer.addSublayer(previewLayer)
-                    view
-                },
-                update = { view ->
-                    CATransaction.begin()
-                    CATransaction.setDisableActions(true)
-                    (view.layer.sublayers?.firstOrNull() as? AVCaptureVideoPreviewLayer)?.frame = view.bounds
-                    CATransaction.commit()
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text("当前设备未检测到可用摄像头", color = Color.White)
+    val frame = if (immersive) {
+        Modifier.fillMaxSize()
+    } else {
+        Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp))
+    }
+
+    Box(modifier.then(frame).background(if (immersive) Color.Black else Color(0xFF1B2025)).testTag("device-scanner")) {
+        if (granted && cameraError == null) {
+            Box(Modifier.fillMaxSize().background(Color(0xFF1B2025))) {
+                UIKitView(
+                    factory = {
+                        CameraPreviewView(AVCaptureVideoPreviewLayer(session = session))
+                    },
+                    modifier = Modifier.fillMaxSize().deviceScannerZoomGestures(
+                        enabled = cameraActive && previewReady,
+                        onScale = { factor ->
+                            val current = captureDevice?.videoZoomFactor ?: 1.0
+                            applyZoom(current * factor.toDouble())
+                        },
+                        onQuickZoom = {
+                            val current = captureDevice?.videoZoomFactor ?: 1.0
+                            applyZoom(if (current > 1.5) 1.0 else 2.5)
+                        },
+                    ),
+                )
+                if (cameraActive) {
+                    if (previewReady) {
+                        ScannerSweep(Modifier.testTag("device-scanner-preview-ready"))
+                    } else {
+                        Text("正在启动相机…", Modifier.align(Alignment.Center), fontSize = 13.sp, color = Color.White)
+                    }
+                }
             }
         }
-        if (onManualInput != null) {
-            Button(
-                onClick = onManualInput,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp),
+        if (!granted || cameraError != null) {
+            Column(
+                modifier = Modifier.align(Alignment.Center).padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("手动输入")
+                Text(
+                    cameraError ?: "需要相机权限才能扫码",
+                    fontSize = 13.sp,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                )
+                if (active && !granted) {
+                    TextButton("允许使用相机", onClick = {
+                        if (authStatus == AVAuthorizationStatusNotDetermined) {
+                            requestCameraAccess()
+                        } else {
+                            platformOpenAppSettings(PlatformContext())
+                        }
+                    })
+                }
+                if (cameraActive && cameraError != null) {
+                    TextButton("重试", onClick = { attempt++ })
+                }
             }
+        }
+        if (immersive) {
+            Column(
+                Modifier.align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .72f))))
+                    .padding(horizontal = 20.dp, vertical = 24.dp)
+                    .bottomSheetSafeArea(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(22.dp),
+            ) {
+                Text(
+                    "扫描设备上的二维码\n识别后核对设备与支付方式",
+                    fontSize = 12.sp,
+                    lineHeight = 20.sp,
+                    color = Color(0xFFD0D8E2),
+                    textAlign = TextAlign.Center,
+                )
+                ScannerControls(flashAvailable, torch, { torch = !torch }, onManualInput, active)
+            }
+        } else {
+            Text(
+                cameraError ?: "对准设备上的二维码",
+                Modifier.align(Alignment.BottomCenter).padding(18.dp),
+                fontSize = 12.sp,
+                color = Color.White,
+            )
         }
     }
 }

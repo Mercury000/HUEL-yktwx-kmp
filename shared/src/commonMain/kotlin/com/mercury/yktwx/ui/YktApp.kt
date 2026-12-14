@@ -35,6 +35,7 @@ import com.mercury.yktwx.AvatarViewModel
 import com.mercury.yktwx.MyUiState
 import com.mercury.yktwx.HallViewModel
 import com.mercury.yktwx.LifeDevicesViewModel
+import com.mercury.yktwx.LifeDevicesUiState
 import com.mercury.yktwx.Hui798ViewModel
 import com.mercury.yktwx.HellobikeViewModel
 import com.mercury.yktwx.HellobikeCardsState
@@ -409,11 +410,16 @@ private fun MainContent(
     var scannerOpen by rememberSaveable(navigation.scope) { mutableStateOf(false) }
     var inlineScannerVisible by rememberSaveable(navigation.scope) { mutableStateOf(false) }
     var scannerPayload by rememberSaveable { mutableStateOf<String?>(null) }
+    var scannerManualProvider by rememberSaveable { mutableStateOf<String?>(null) }
+    var inlineScannerError by remember(inlineScannerVisible) { mutableStateOf<String?>(null) }
     val transitionStyle = settings.navTransitionStyle.value.coerceIn(0, 2)
     val scannerAppearance = Triple(settings.themeMode.value, settings.accentMode.value, settings.glassStyle.value)
     val externalScannerLauncher = platformRememberScannerLauncher(transitionStyle, scannerAppearance) { payload ->
         scannerOpen = false
-        if (payload != null) scannerPayload = payload
+        if (payload != null) {
+            scannerManualProvider = null
+            scannerPayload = payload
+        }
     }
     val paymentSuccess by viewModel.paymentSuccess.collectAsStateWithLifecycle()
     val rechargeState by rechargeModel.state.collectAsStateWithLifecycle()
@@ -729,11 +735,18 @@ private fun MainContent(
         if (!isActive || !foreground) return@LaunchedEffect
         if (scannerScope != navigation.scope) {
             scannerPayload = null
+            scannerManualProvider = null
             return@LaunchedEffect
         }
-        val route = UnifiedDeviceCode.identify(rawPayload)
+        val manualProvider = scannerManualProvider?.let { name -> LifeProvider.entries.firstOrNull { it.name == name } }
+        val route = if (manualProvider != null) {
+            UnifiedDeviceCode.identifyManual(rawPayload, manualProvider)
+        } else {
+            UnifiedDeviceCode.identify(rawPayload)
+        }
         if (route == null) {
             scannerPayload = null
+            scannerManualProvider = null
             platformShowToast(context, "未识别到支持的设备")
             return@LaunchedEffect
         }
@@ -745,6 +758,7 @@ private fun MainContent(
         }
         if (restoring) return@LaunchedEffect
         scannerPayload = null
+        scannerManualProvider = null
         val opened = !lifeCommandRunning() && when (route.provider) {
             LifeProvider.Panggui -> lifeModel.restoreDevice(route.feature, route.code, null)
             LifeProvider.Hui798 -> hui798Model.openDevice(route.code)
@@ -1181,25 +1195,31 @@ private fun MainContent(
             avatarState.owner == state.username && avatarState.preview == state.preview)
     if (inlineScannerVisible) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            DeviceScanner(
+            LifeScannerPage(
+                state = LifeDevicesUiState(restoring = false, scanning = true, error = inlineScannerError),
                 active = true,
-                onScanned = { payload ->
+                onBack = {
                     inlineScannerVisible = false
                     scannerOpen = false
-                    scannerPayload = payload
                 },
-                modifier = Modifier.fillMaxSize(),
-                immersive = true,
+                onScanned = { raw ->
+                    if (UnifiedDeviceCode.identify(raw) == null) {
+                        inlineScannerError = "未知设备"
+                    } else {
+                        inlineScannerVisible = false
+                        scannerOpen = false
+                        scannerManualProvider = null
+                        scannerPayload = raw
+                    }
+                },
+                recognitionStartAllowed = true,
+                onManualScanned = { route ->
+                    inlineScannerVisible = false
+                    scannerOpen = false
+                    scannerManualProvider = route.provider.name
+                    scannerPayload = route.code
+                },
             )
-            IconButton(
-                onClick = {
-                    inlineScannerVisible = false
-                    scannerOpen = false
-                },
-                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(16.dp),
-            ) {
-                AppBackIcon(contentDescription = "关闭扫码", tint = Color.White)
-            }
         }
         platformBackHandler(enabled = true) {
             inlineScannerVisible = false

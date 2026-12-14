@@ -35,11 +35,17 @@ private class IosHellobikeLocation : HellobikeLocationService {
         }
         withTimeoutOrNull(20_000L) {
             suspendCancellableCoroutine { continuation ->
+                var retainedDelegate: CLLocationManagerDelegateProtocol? = null
+                fun release() {
+                    manager.stopUpdatingLocation()
+                    manager.delegate = null
+                    retainedDelegate = null
+                }
                 val delegate = object : NSObject(), CLLocationManagerDelegateProtocol {
                     override fun locationManagerDidChangeAuthorization(manager: CLLocationManager) {
                         val updated = manager.authorizationStatus
                         if (updated == kCLAuthorizationStatusDenied || updated == kCLAuthorizationStatusRestricted) {
-                            manager.stopUpdatingLocation()
+                            release()
                             if (continuation.isActive) continuation.resumeWithException(HellobikeLocationPermissionRequired())
                         } else if (updated == kCLAuthorizationStatusAuthorizedWhenInUse || updated == kCLAuthorizationStatusAuthorizedAlways) {
                             manager.requestLocation()
@@ -48,7 +54,7 @@ private class IosHellobikeLocation : HellobikeLocationService {
 
                     override fun locationManager(manager: CLLocationManager, didUpdateLocations: List<*>) {
                         val loc = didUpdateLocations.lastOrNull() as? CLLocation ?: return
-                        manager.stopUpdatingLocation()
+                        release()
                         val (rawLat, rawLng) = loc.coordinate.useContents { latitude to longitude }
                         val (lat, lng) = HellobikeCoordinates.toGcj02(rawLat, rawLng)
                         val accuracy = loc.horizontalAccuracy.toFloat().coerceAtLeast(0f)
@@ -58,17 +64,17 @@ private class IosHellobikeLocation : HellobikeLocationService {
                     }
 
                     override fun locationManager(manager: CLLocationManager, didFailWithError: NSError) {
-                        manager.stopUpdatingLocation()
+                        release()
                         if (continuation.isActive) {
                             continuation.resumeWithException(HellobikeException("手机未返回位置或获取位置超时"))
                         }
                     }
                 }
+                retainedDelegate = delegate
                 manager.desiredAccuracy = kCLLocationAccuracyBest
                 manager.delegate = delegate
                 continuation.invokeOnCancellation {
-                    manager.stopUpdatingLocation()
-                    manager.delegate = null
+                    release()
                 }
                 if (status == kCLAuthorizationStatusNotDetermined) {
                     manager.requestWhenInUseAuthorization()

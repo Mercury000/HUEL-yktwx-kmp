@@ -23,7 +23,7 @@ import kotlin.math.ceil
 internal fun OobeGlow(admission: Boolean, centerY: () -> Float, modifier: Modifier = Modifier, animate: Boolean = true) {
     val shader = remember { if (isRuntimeShaderSupported()) runCatching { RuntimeShader(GlowSource) }.getOrNull() else null }
     val foreground by rememberForegroundState()
-    var time by remember(admission) { mutableFloatStateOf(2f) }
+    var time by remember(admission, animate) { mutableFloatStateOf(if (admission && animate) 0f else 2f) }
     var elapsed by remember(admission) { mutableFloatStateOf(0f) }
     LaunchedEffect(admission, foreground.active, animate, shader) {
         if (!foreground.active || !animate || shader == null || coroutineContext[MotionDurationScale]?.scaleFactor == 0f) return@LaunchedEffect
@@ -37,13 +37,12 @@ internal fun OobeGlow(admission: Boolean, centerY: () -> Float, modifier: Modifi
     }
     Layout(modifier = modifier.background(Color(0xFF9D9FE7)), content = {
         if (shader != null) Spacer(Modifier.drawWithCache {
-            shader.setFloatUniform("resolution", size.width, size.height)
-            val brush = shader.asBrush()
             onDrawBehind {
+                shader.setFloatUniform("resolution", size.width, size.height)
                 shader.setFloatUniform("seconds", time)
                 shader.setFloatUniform("centerY", centerY())
                 shader.setFloatUniform("admission", if (admission) 1f else 0f)
-                drawRect(brush)
+                drawRect(shader.asBrush())
             }
         })
     }) { measurables, constraints ->

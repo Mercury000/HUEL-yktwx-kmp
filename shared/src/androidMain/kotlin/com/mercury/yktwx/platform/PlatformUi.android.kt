@@ -149,8 +149,11 @@ actual fun platformRememberUpdateLauncher(
     val installLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         installCb.value(result.resultCode)
     }
-    return ({ intent: PlatformIntent -> authLauncher.launch(intent) }) to
-        ({ intent: PlatformIntent -> installLauncher.launch(intent) })
+    val dispatch: (PlatformIntent) -> Unit = { intent ->
+        if (intent.action == Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES) authLauncher.launch(intent)
+        else installLauncher.launch(intent)
+    }
+    return ({ intent: PlatformIntent -> authLauncher.launch(intent) }) to dispatch
 }
 
 @Composable

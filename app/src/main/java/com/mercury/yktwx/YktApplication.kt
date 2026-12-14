@@ -79,7 +79,7 @@ class YktApplication : Application(), CameraXConfig.Provider {
                 runCatching {
                     when (launch.method) {
                         "13" -> { alipay.launch(launch); true }
-                        "11" -> { unionPay.launch(launch); true }
+                        "52" -> { unionPay.launch(launch); true }
                         else -> false
                     }
                 }.getOrDefault(false)

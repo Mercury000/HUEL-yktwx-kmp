@@ -25,9 +25,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-internal enum class UpdateFeedback { Current, NoRelease, Incompatible, Network, Service, StableUnavailable, BetaUnavailable,
+enum class UpdateFeedback { Current, NoRelease, Incompatible, Network, Service, StableUnavailable, BetaUnavailable,
     StaleMetadata, ConflictingMetadata, InvalidMetadata, Failed, Preview }
-internal data class AppUpdateUiState(
+data class AppUpdateUiState(
     val ready: Boolean = false,
     val loadFailure: PreferencesFailure? = null,
     val checking: Boolean = false,
@@ -38,7 +38,7 @@ internal data class AppUpdateUiState(
     val download: UpdateDownloadState = UpdateDownloadState(),
 )
 
-internal class AppUpdateViewModel internal constructor(
+class AppUpdateViewModel internal constructor(
     private val store: UpdateCheckStore,
     private val checkUpdate: suspend () -> UpdateCheckResult,
     private val installer: UpdateInstallerClient,

@@ -192,7 +192,7 @@ internal fun LifeDevicePage(state: LifeDevicesUiState, settings: ThemeSettings, 
 }
 
 @Composable
-internal fun LifeScannerPage(state: LifeDevicesUiState, active: Boolean,
+fun LifeScannerPage(state: LifeDevicesUiState, active: Boolean,
     onBack: () -> Unit, onScanned: (String) -> Unit, recognitionStartAllowed: Boolean,
     onManualScanned: (DeviceScanRoute) -> Unit) {
     var serial by rememberSaveable(state.entryRequest) { mutableStateOf("") }

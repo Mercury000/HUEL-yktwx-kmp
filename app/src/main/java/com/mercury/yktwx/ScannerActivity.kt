@@ -26,8 +26,6 @@ import com.mercury.yktwx.data.life.LifeProvider
 import com.mercury.yktwx.data.life.UnifiedDeviceCode
 import com.mercury.yktwx.ui.AppTheme
 import com.mercury.yktwx.ui.components.AppearanceBackdropContent
-import com.mercury.yktwx.ui.components.CameraXDeviceCameraBackend
-import com.mercury.yktwx.ui.components.DeviceCameraBackend
 import com.mercury.yktwx.ui.pages.LifeScannerPage
 import com.mercury.yktwx.ui.themeColorSchemeMode
 import kotlinx.serialization.Serializable
@@ -109,9 +107,6 @@ class ScannerActivity : ComponentActivity() {
                 Scaffold(Modifier.fillMaxSize().background(Color.Black).semantics { testTagsAsResourceId = true }) {
                     AppearanceBackdropContent {
                         var error by remember { mutableStateOf<String?>(null) }
-                        val cameraFactory: (Context) -> DeviceCameraBackend = remember {
-                            { context -> CameraXDeviceCameraBackend(context, PreviewView.ImplementationMode.PERFORMANCE) }
-                        }
                         LifeScannerPage(
                             state = LifeDevicesUiState(restoring = false, scanning = true, error = error),
                             active = true,
@@ -124,7 +119,6 @@ class ScannerActivity : ComponentActivity() {
                             // Opening and preview do not wait; native recognition waits for window motion.
                             recognitionStartAllowed = entryFinished,
                             onManualScanned = { route -> complete(LifeScannerResult(route.code, route.provider)) },
-                            cameraBackendFactory = cameraFactory,
                         )
                     }
                 }

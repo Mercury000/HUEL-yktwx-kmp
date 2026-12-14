@@ -48,7 +48,7 @@ class UsageConsent(
     private var previousHash by mutableStateOf(initial.acceptedHash ?: initial.knownHash)
     internal val needsFirstRunNotice: Boolean
         get() = previousHash == null && !previousLogin
-    internal var setupPending by mutableStateOf(initial.setupPending)
+    var setupPending by mutableStateOf(initial.setupPending)
         private set
     val confirmationHint: String?
         get() = when {

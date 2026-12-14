@@ -2,9 +2,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.hilt)
-    alias(libs.plugins.ksp)
-    alias(libs.plugins.aboutlibraries)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.baselineprofile)
@@ -152,6 +149,7 @@ tasks.withType<JavaCompile>().configureEach {
     })
 }
 dependencies {
+    implementation(project(":shared"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.activity.compose)
@@ -169,10 +167,6 @@ dependencies {
     implementation(libs.tink.android)
     implementation(libs.androidx.datastore)
     implementation(libs.profileinstaller)
-    implementation(libs.hilt.android)
-    ksp(libs.hilt.compiler)
-    testImplementation(libs.hilt.testing)
-    kspTest(libs.hilt.compiler)
     implementation(libs.okhttp)
     "releaseImplementation"(libs.umeng.common)
     "releaseImplementation"(libs.umeng.asms)
@@ -188,7 +182,6 @@ dependencies {
     implementation(libs.miuix.nav)
     implementation(libs.miuix.glass)
     implementation(libs.miuix.material)
-    implementation(libs.aboutlibraries.core)
     testImplementation(libs.robolectric)
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
@@ -201,18 +194,6 @@ dependencies {
     // The plugin configures this variant later; declare its dependency without deprecated Project notation.
     add(configurations.maybeCreate("performanceBaselineProfile").name, project(":benchmark"))
 }
-
-aboutLibraries {
-    offlineMode = true
-    collect {
-        includePlatform = false
-        // Bundle license texts without fetching them during the build.
-        configPath.set(layout.projectDirectory.dir("config/aboutlibraries"))
-    }
-    export { prettyPrint = true }
-}
-
-hilt { enableAggregatingTask = true }
 
 val kotlinMetadataVersion = libs.versions.kotlin.get()
 configurations.configureEach {

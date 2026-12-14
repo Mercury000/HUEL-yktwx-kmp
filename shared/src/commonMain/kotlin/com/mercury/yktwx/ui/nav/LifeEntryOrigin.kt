@@ -8,7 +8,7 @@ package com.mercury.yktwx.ui.nav
  * avoids inferring the transition from the destination route type, which cannot distinguish an
  * island tap from a scanner return.
  */
-internal enum class LifeEntryOrigin {
+enum class LifeEntryOrigin {
     /** The user opened the page from a status island or another in-app entry. */
     User,
 

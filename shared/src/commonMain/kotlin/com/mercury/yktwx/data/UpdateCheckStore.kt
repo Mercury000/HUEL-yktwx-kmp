@@ -6,7 +6,7 @@ import com.mercury.yktwx.platform.platformSdkLevel
 import kotlin.time.Instant
 
 /** One installed-version view of the shared DataStore; channel is never cached separately. */
-internal class UpdateCheckStore(
+class UpdateCheckStore(
     internal val repository: AppPreferencesRepository,
     private val packageName: String = "com.mercury.yktwx",
     private val installedVersion: Int = AppConfig.VERSION_CODE,

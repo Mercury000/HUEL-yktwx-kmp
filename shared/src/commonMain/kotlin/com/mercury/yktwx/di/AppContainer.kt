@@ -47,7 +47,7 @@ class AppContainer(
     internal val updateCheckClient: UpdateCheckClient = updateClients.first
     val updateInstallerClient: UpdateInstallerClient = updateClients.second
 
-    internal val preferencesRepository = AppPreferencesRepository(
+    val preferencesRepository = AppPreferencesRepository(
         dataStore,
         applicationScope,
         verifyManifest = { body, channel ->
@@ -105,30 +105,30 @@ class AppContainer(
         dataChanges = accountDataChanges,
     )
 
-    internal fun createAppNavigationViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
+    fun createAppNavigationViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
         AppNavigationViewModel(savedState)
-    internal fun createPaymentViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
+    fun createPaymentViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
         PaymentViewModel(accountRepository, analytics, savedState)
-    internal fun createHallViewModel() = HallViewModel(accountRepository, preferencesRepository)
-    internal fun createMyViewModel() = MyViewModel(accountRepository)
-    internal fun createBillViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
+    fun createHallViewModel() = HallViewModel(accountRepository, preferencesRepository)
+    fun createMyViewModel() = MyViewModel(accountRepository)
+    fun createBillViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
         BillViewModel(accountRepository, analytics, savedState)
-    internal fun createRechargeViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
+    fun createRechargeViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
         RechargeViewModel(accountRepository, analytics, savedState)
-    internal fun createFeeViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
+    fun createFeeViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
         FeeViewModel(accountRepository, analytics, savedState)
-    internal fun createCardServiceViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
+    fun createCardServiceViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
         CardServiceViewModel(accountRepository, savedState)
-    internal fun createCardPasswordViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
+    fun createCardPasswordViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
         CardPasswordViewModel(accountRepository, savedState)
-    internal fun createAvatarViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
+    fun createAvatarViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
         AvatarViewModel(avatarStore, avatarDecoder, savedState)
-    internal fun createLifeDevicesViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
+    fun createLifeDevicesViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
         LifeDevicesViewModel(lifeDeviceApi, lifeStore, analytics, savedState)
-    internal fun createHui798ViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
+    fun createHui798ViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
         Hui798ViewModel(hui798Service, huiStore, analytics, savedState)
-    internal fun createHellobikeViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
+    fun createHellobikeViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
         HellobikeViewModel(hellobikeService, hellobikeStore, hellobikeLocationService, analytics, savedState)
-    internal fun createAppUpdateViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
+    fun createAppUpdateViewModel(savedState: SavedStateHandle = SavedStateHandle()) =
         AppUpdateViewModel(updateCheckStore, updateCheckClient, updateInstallerClient, analytics, savedState)
 }

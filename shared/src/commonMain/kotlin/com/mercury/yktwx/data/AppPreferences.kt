@@ -9,7 +9,7 @@ import kotlinx.serialization.json.*
 import okio.BufferedSink
 import okio.BufferedSource
 
-@Serializable internal data class UiPreferences(
+@Serializable data class UiPreferences(
     val themeMode: Int = 0, val accentMode: Int = 0,
     val floatingBottomBar: Boolean = true, val floatingBottomBarStyle: Int = 2,
     val blurBottomBar: Boolean = true, val blurTopBar: Boolean = true,
@@ -22,12 +22,12 @@ import okio.BufferedSource
     val navigationRailExpanded: Boolean? = null,
 )
 
-@Serializable internal data class UpdateReminder(
+@Serializable data class UpdateReminder(
     val checkedAt: Long = 0, val checkInterval: Long = UpdateCheckStore.DAY,
     val dismissedVersion: Int = 0, val dismissedAt: Long = 0,
 )
 
-@Serializable internal data class AcceptedUpdatePolicy(
+@Serializable data class AcceptedUpdatePolicy(
     val revision: Long, val digest: String, val forcedBoundary: Int,
     val versionCode: Int, val signedManifest: String,
     // Local presentation state; the signed policy remains the rollback/forced-update ledger.
@@ -45,7 +45,7 @@ import okio.BufferedSource
     override fun toString() = "AcceptedUpdatePolicy(revision=$revision, versionCode=$versionCode)"
 }
 
-@Serializable internal data class AppPreferences(
+@Serializable data class AppPreferences(
     val schemaVersion: Int = 2,
     val legacyMigrated: Boolean = false,
     val writeRevision: Long = 0,

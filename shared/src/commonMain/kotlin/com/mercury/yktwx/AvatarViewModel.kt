@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal data class AvatarUiState(
+data class AvatarUiState(
     val owner: String = "", val preview: Boolean = false, val bytes: ByteArray? = null,
     val visible: Boolean = false, val loading: Boolean = false, val saving: Boolean = false,
     val draft: ImageBitmap? = null, val crop: AvatarCrop = AvatarCrop(), val error: String? = null,
@@ -32,7 +32,7 @@ internal data class AvatarUiState(
     val image: ImageBitmap? = null,
 ) { override fun toString() = "AvatarUiState([redacted])" }
 
-internal class AvatarViewModel internal constructor(
+class AvatarViewModel internal constructor(
     private val store: LocalAvatarStore,
     private val decode: (String) -> ByteArray,
     savedState: SavedStateHandle = SavedStateHandle(),

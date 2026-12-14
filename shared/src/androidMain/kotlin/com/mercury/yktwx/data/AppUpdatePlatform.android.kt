@@ -7,7 +7,7 @@ import com.mercury.yktwx.platform.PlatformContext
 
 actual typealias PlatformIntent = Intent
 
-internal object AndroidUpdateBridge {
+object AndroidUpdateBridge {
     var factory: ((PlatformContext, HttpTransport) -> Pair<UpdateCheckClient, UpdateInstallerClient>)? = null
 }
 

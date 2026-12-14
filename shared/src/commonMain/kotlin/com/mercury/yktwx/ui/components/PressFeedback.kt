@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-internal enum class PressFeedbackStyle { Background, Content, Group }
+enum class PressFeedbackStyle { Background, Content, Group }
 
 /** Shared indication for library controls; their own clipping still bounds the feedback. */
 @Composable
@@ -44,7 +44,7 @@ internal fun AppPressFeedbackHost(content: @Composable () -> Unit) {
 
 /** Keep Surface's semantics and expanded touch target while matching feedback to its shape. */
 @Composable
-internal fun ActionSurface(
+fun ActionSurface(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,

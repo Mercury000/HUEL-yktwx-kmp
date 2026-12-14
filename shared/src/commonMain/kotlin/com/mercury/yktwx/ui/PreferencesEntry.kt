@@ -16,7 +16,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun PreferencesEntry(failure: PreferencesFailure?, retry: () -> Unit) {
+fun PreferencesEntry(failure: PreferencesFailure?, retry: () -> Unit) {
     Column(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface).testTag("preferences-entry").safeDrawingPadding(),
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().weight(1f)

@@ -51,7 +51,7 @@ import kotlin.math.roundToInt
 
 /** Camera preview and on-device QR recognition for device entries. */
 @Composable
-internal fun DeviceScanner(active: Boolean, onScanned: (String) -> Unit, modifier: Modifier = Modifier,
+internal fun AndroidCameraDeviceScanner(active: Boolean, onScanned: (String) -> Unit, modifier: Modifier = Modifier,
     immersive: Boolean = false, onManualInput: (() -> Unit)? = null, recognitionStartAllowed: Boolean = true,
     cameraBackendFactory: (Context) -> DeviceCameraBackend = ::CameraXDeviceCameraBackend) {
     val context = LocalContext.current

@@ -12,7 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 
 @Serializable
-internal sealed interface AppRoute : NavKey {
+sealed interface AppRoute : NavKey {
     @Serializable data object Main : AppRoute
     @Serializable data object Profile : AppRoute
     @Serializable data object Account : AppRoute

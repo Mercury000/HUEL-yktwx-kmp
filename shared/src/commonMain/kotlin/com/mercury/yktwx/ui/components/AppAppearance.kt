@@ -60,7 +60,7 @@ internal fun AppAppearanceHost(glassStyle: Boolean, content: @Composable () -> U
 }
 
 @Composable
-internal fun AppearanceBackdropContent(content: @Composable () -> Unit) {
+fun AppearanceBackdropContent(content: @Composable () -> Unit) {
     val backdrop = LocalAppearanceBackdrop.current
     Box(Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
         content()

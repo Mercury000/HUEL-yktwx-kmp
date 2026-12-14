@@ -14,6 +14,6 @@ import androidx.compose.ui.Modifier
  * Union and inset consumption keep the larger bottom inset, rather than stacking IME + nav.
  */
 @Composable
-internal fun Modifier.bottomSheetSafeArea(
+fun Modifier.bottomSheetSafeArea(
     insets: WindowInsets = WindowInsets.navigationBars.union(WindowInsets.ime),
 ): Modifier = windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))

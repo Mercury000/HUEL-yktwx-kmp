@@ -9,7 +9,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 
 @Serializable
-internal data class BillPeriod(val mode: String, val start: String, val end: String) {
+data class BillPeriod(val mode: String, val start: String, val end: String) {
     fun resolve(): BillDateFilter? = runCatching {
         val from = LocalDate.parse(start); val to = LocalDate.parse(end)
         require(from.year in 1900..9999 && to.year in 1900..9999 && from <= to)
@@ -24,7 +24,7 @@ internal data class BillPeriod(val mode: String, val start: String, val end: Str
 }
 
 @Serializable
-internal data class BillReference(val id: String, val period: BillPeriod) {
+data class BillReference(val id: String, val period: BillPeriod) {
     val valid get() = id.isNotBlank() && id.length <= 512 && period.resolve() != null
 }
 

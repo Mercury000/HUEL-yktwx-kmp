@@ -12,14 +12,14 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.serialization.SerializationException
 
-internal sealed interface PreferencesLoadState {
+sealed interface PreferencesLoadState {
     data object Loading : PreferencesLoadState
     data class Ready(val preferences: AppPreferences) : PreferencesLoadState
     data class Failed(val failure: PreferencesFailure) : PreferencesLoadState
 }
 
 /** A persisted snapshot is published only after migration, signature checks and durable writes. */
-internal class AppPreferencesRepository internal constructor(
+class AppPreferencesRepository internal constructor(
     private val store: DataStore<AppPreferences>,
     internal val scope: CoroutineScope,
     private val verifyManifest: (String, String) -> Pair<UpdateRelease, String>,

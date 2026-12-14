@@ -13,7 +13,7 @@ import com.mercury.yktwx.ui.nav.LifeEntryOrigin
 import kotlinx.serialization.Serializable
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 
-internal class AppNavigationViewModel constructor(handle: SavedStateHandle) : ViewModel() {
+class AppNavigationViewModel constructor(handle: SavedStateHandle) : ViewModel() {
     val backStack = navBackStackOf(AppRoute.Main)
     var tab by mutableIntStateOf(0)
     private var binding by mutableStateOf<Pair<String?, Boolean>?>(null)

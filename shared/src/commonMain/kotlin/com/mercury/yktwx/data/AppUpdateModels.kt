@@ -76,7 +76,7 @@ class UpdateApkIdentityFailure(message: String) : IllegalArgumentException(messa
 
 expect class PlatformIntent
 
-internal interface UpdateCheckClient {
+interface UpdateCheckClient {
     suspend fun check(request: UpdateRequest, store: UpdateCheckStore): UpdateCheckResult
     fun verifyCached(body: String, channel: String): Pair<UpdateRelease, String>?
 }

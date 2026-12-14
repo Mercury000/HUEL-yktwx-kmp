@@ -4,7 +4,6 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.core.splashscreen.SplashScreen
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -14,39 +13,59 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mercury.yktwx.data.AppPreferencesRepository
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.CreationExtras
 import com.mercury.yktwx.data.PreferencesLoadState
+import com.mercury.yktwx.platform.LocalAppContainer
+import com.mercury.yktwx.platform.PlatformContext
 import com.mercury.yktwx.ui.AppTheme
 import com.mercury.yktwx.ui.PreferencesEntry
-import top.yukonga.miuix.kmp.theme.ColorSchemeMode
-import com.mercury.yktwx.analytics.AppAnalytics
-import com.mercury.yktwx.preview.UiPreview
-import com.mercury.yktwx.ui.ThemeSettings
 import com.mercury.yktwx.ui.YktApp
-import com.mercury.yktwx.ui.UsageConsent
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 
-@dagger.hilt.android.AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    private val viewModel: PaymentViewModel by viewModels()
-    private val navigationViewModel: AppNavigationViewModel by viewModels()
-    private val billViewModel: BillViewModel by viewModels()
-    private val rechargeViewModel: RechargeViewModel by viewModels()
-    private val feeViewModel: FeeViewModel by viewModels()
+    private val app get() = application as YktApplication
+    private val container get() = app.container
+    private val consent get() = app.consent
+    private val preferences get() = container.preferencesRepository
+    private val settings get() = container.themeSettings
+    private val analytics get() = container.analytics
+    private val platformContext by lazy { PlatformContext(this) }
+
+    private val vmFactory = object : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+            val savedState = extras.createSavedStateHandle()
+            return when (modelClass) {
+                PaymentViewModel::class.java -> container.createPaymentViewModel(savedState) as T
+                AppNavigationViewModel::class.java -> container.createAppNavigationViewModel(savedState) as T
+                BillViewModel::class.java -> container.createBillViewModel(savedState) as T
+                RechargeViewModel::class.java -> container.createRechargeViewModel(savedState) as T
+                FeeViewModel::class.java -> container.createFeeViewModel(savedState) as T
+                AppUpdateViewModel::class.java -> container.createAppUpdateViewModel(savedState) as T
+                else -> error("Unknown ViewModel class: $modelClass")
+            }
+        }
+    }
+
+    private val viewModel: PaymentViewModel by viewModels { vmFactory }
+    private val navigationViewModel: AppNavigationViewModel by viewModels { vmFactory }
+    private val billViewModel: BillViewModel by viewModels { vmFactory }
+    private val rechargeViewModel: RechargeViewModel by viewModels { vmFactory }
+    private val feeViewModel: FeeViewModel by viewModels { vmFactory }
+    private val updateViewModel: AppUpdateViewModel by viewModels { vmFactory }
     private val latestConfig = mutableStateOf<Configuration?>(null)
-    @javax.inject.Inject internal lateinit var consent: UsageConsent
     private var businessStarted = false
     private var modelsInitialized = false
     private var preview = false
-    @javax.inject.Inject internal lateinit var preferences: AppPreferencesRepository
-    @javax.inject.Inject internal lateinit var settings: ThemeSettings
-    private val updateViewModel: AppUpdateViewModel by viewModels()
-    @javax.inject.Inject internal lateinit var analytics: AppAnalytics
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig); latestConfig.value = Configuration(newConfig)
     }
     override fun onCreate(savedInstanceState: Bundle?) {
-        preview = UiPreview.enabled && UiPreview.requested(intent)
+        preview = BuildConfig.DEBUG && intent.getBooleanExtra("ui_preview", false)
         val splashScreen = installSplashScreen()
         splashScreen.setKeepOnScreenCondition { shouldHoldSplash() }
         super.onCreate(savedInstanceState)
@@ -72,7 +91,7 @@ class MainActivity : ComponentActivity() {
                 initializePayment(preview)
                 modelsInitialized = true
                 if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-                    analytics.resume(this@MainActivity, consent.accepted, preview)
+                    analytics.resume(platformContext, consent.accepted, preview)
                 if (businessAllowed()) {
                     billViewModel.initialize(preview)
                     if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) startBusiness()
@@ -83,7 +102,10 @@ class MainActivity : ComponentActivity() {
                     android.widget.Toast.makeText(this@MainActivity, "设置保存失败：${failure.detail}", android.widget.Toast.LENGTH_LONG).show()
                 }
             }
-            CompositionLocalProvider(LocalConfiguration provides (latestConfig.value ?: LocalConfiguration.current)) {
+            CompositionLocalProvider(
+                LocalConfiguration provides (latestConfig.value ?: LocalConfiguration.current),
+                LocalAppContainer provides container,
+            ) {
                 val systemDark = isSystemInDarkTheme()
                 val dark = when (settings.themeMode.value) { 1 -> false; 2 -> true; else -> systemDark }
                 DisposableEffect(dark) {
@@ -100,7 +122,6 @@ class MainActivity : ComponentActivity() {
         }
     }
     private fun shouldHoldSplash(): Boolean {
-        if (!::preferences.isInitialized) return true
         if (preferences.state.value is PreferencesLoadState.Failed) return false
         if (preferences.state.value !is PreferencesLoadState.Ready) return true
         val state = updateViewModel.state.value
@@ -112,7 +133,7 @@ class MainActivity : ComponentActivity() {
         return !navigationViewModel.readyFor(payment.username.orEmpty(), payment.preview)
     }
     private fun initializePayment(preview: Boolean) {
-        viewModel.initialize(preview, previewLost = UiPreview.enabled && preview && UiPreview.lostRequested(intent))
+        viewModel.initialize(preview, previewLost = BuildConfig.DEBUG && preview && intent.getBooleanExtra("ui_preview_lost", false))
     }
     private fun businessAllowed() = modelsInitialized && preferences.readyOrNull() != null &&
         (preview || consent.accepted && !consent.setupPending) &&
@@ -134,20 +155,20 @@ class MainActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); if (businessAllowed()) startBusiness() }
     override fun onResume() {
         super.onResume()
-        analytics.resume(this, consent.accepted, UiPreview.enabled && UiPreview.requested(intent))
+        analytics.resume(platformContext, consent.accepted, BuildConfig.DEBUG && intent.getBooleanExtra("ui_preview", false))
         if (businessAllowed()) {
             rechargeViewModel.onResumed(window.decorView.hasWindowFocus())
             feeViewModel.onResumed(window.decorView.hasWindowFocus())
         }
     }
     override fun onPause() {
-        analytics.pause(this)
+        analytics.pause(platformContext)
         if (businessStarted) { rechargeViewModel.onPaused(); feeViewModel.onPaused() }
         super.onPause()
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (::consent.isInitialized && businessAllowed()) {
+        if (businessAllowed()) {
             rechargeViewModel.onWindowFocusChanged(hasFocus)
             feeViewModel.onWindowFocusChanged(hasFocus)
         }

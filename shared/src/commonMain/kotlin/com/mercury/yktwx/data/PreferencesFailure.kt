@@ -5,10 +5,10 @@ import com.mercury.yktwx.platform.PlatformIoException
 import com.mercury.yktwx.platform.platformStorageErrorDetail
 import okio.IOException
 
-internal enum class PreferencesFailureKind { Format, Record, Policy, Migration, Storage, Internal }
+enum class PreferencesFailureKind { Format, Record, Policy, Migration, Storage, Internal }
 
 /** Only controlled descriptions reach the UI; parser errors can contain the entire stored JSON. */
-internal data class PreferencesFailure(val kind: PreferencesFailureKind, val detail: String) {
+data class PreferencesFailure(val kind: PreferencesFailureKind, val detail: String) {
     companion object {
         fun from(error: Exception): PreferencesFailure {
             val causes = generateSequence<Throwable>(error) { it.cause }.take(16).toList()

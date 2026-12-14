@@ -3,7 +3,7 @@ package com.mercury.yktwx.data
 import com.mercury.yktwx.platform.sha256Hex
 
 /** One source for the notice and consent version; layout and emphasis do not change its hash. */
-internal object UsageNotice {
+object UsageNotice {
     const val Title = "使用须知与隐私说明"
     val paragraphs = listOf(
         "本应用为非官方开源项目，仅供学习与研究，与河南财经政法大学或相关服务提供方无隶属、合作或授权关系。请仅使用本人合法持有且有权访问的账户，遵守平台规定；各平台账户与业务分别管理。",

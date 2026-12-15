@@ -21,6 +21,7 @@ sealed interface AppRoute : NavKey {
     @Serializable data object HellobikeAccount : AppRoute
     @Serializable data object Theme : AppRoute
     @Serializable data object References : AppRoute
+    @Serializable data object Scanner : AppRoute
     @Serializable data class BillDetail(val bill: BillReference) : AppRoute
     @Serializable data class LifeDevice(
         val provider: LifeProvider = LifeProvider.Panggui,
@@ -61,6 +62,7 @@ internal fun NavEntryBuilder.appEntries(
     entry<AppRoute.HellobikeAccount>(swipeDismiss = swipe, content = hostedContent)
     entry<AppRoute.Theme>(swipeDismiss = swipe, content = hostedContent)
     entry<AppRoute.References>(swipeDismiss = swipe, content = hostedContent)
+    entry<AppRoute.Scanner>(swipeDismiss = swipe, content = hostedContent)
     entry<AppRoute.BillDetail>(swipeDismiss = swipe, content = hostedContent)
     entry<AppRoute.LifeDevice>(
         contentKey = { "life-device" },

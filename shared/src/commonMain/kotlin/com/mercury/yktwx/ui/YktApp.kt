@@ -408,10 +408,9 @@ private fun MainContent(
     val context = container.context
     var scannerScope by rememberSaveable { mutableStateOf<String?>(null) }
     var scannerOpen by rememberSaveable(navigation.scope) { mutableStateOf(false) }
-    var inlineScannerVisible by rememberSaveable(navigation.scope) { mutableStateOf(false) }
     var scannerPayload by rememberSaveable { mutableStateOf<String?>(null) }
     var scannerManualProvider by rememberSaveable { mutableStateOf<String?>(null) }
-    var inlineScannerError by remember(inlineScannerVisible) { mutableStateOf<String?>(null) }
+    var inlineScannerError by rememberSaveable(navigation.scope) { mutableStateOf<String?>(null) }
     val transitionStyle = settings.navTransitionStyle.value.coerceIn(0, 2)
     val scannerAppearance = Triple(settings.themeMode.value, settings.accentMode.value, settings.glassStyle.value)
     val externalScannerLauncher = platformRememberScannerLauncher(transitionStyle, scannerAppearance) { payload ->
@@ -475,6 +474,13 @@ private fun MainContent(
     LaunchedEffect(pagerState.currentPage) { tabs.syncPage(); navigation.tab = pagerState.currentPage }
     val backStack = navigation.backStack
     val layers = backStack.filterIsInstance<Screen>().drop(1)
+    val scannerRouteActive = layers.lastOrNull() == Screen.Scanner
+    LaunchedEffect(externalScannerLauncher, scannerRouteActive) {
+        if (externalScannerLauncher == null && !scannerRouteActive) {
+            scannerOpen = false
+            inlineScannerError = null
+        }
+    }
     val lifeRoute = layers.lastOrNull() as? Screen.LifeDevice
     val lifeProvider = lifeRoute?.provider ?: LifeProvider.Panggui
     val paymentPageSelected = isActive && pagerState.currentPage == 0 && layers.isEmpty()
@@ -651,7 +657,8 @@ private fun MainContent(
         scannerOpen = true
         scannerScope = navigation.scope
         if (externalScannerLauncher == null) {
-            inlineScannerVisible = true
+            inlineScannerError = null
+            open(Screen.Scanner)
             return true
         }
         return try {
@@ -1105,6 +1112,39 @@ private fun MainContent(
                                 Screen.About -> AboutPage(PaddingValues(bottom = 28.dp), isActive && layers.lastOrNull() == Screen.About,
                                     onOpenReferences = { open(Screen.References) }, onBack = ::close,
                                     blurTopBar = settings.blurTopBar.value)
+                                Screen.Scanner -> {
+                                    val scanActive = isActive && foreground && backStack.lastOrNull() == Screen.Scanner
+                                    Box(Modifier.fillMaxSize().background(Color.Black)) {
+                                        LifeScannerPage(
+                                            state = LifeDevicesUiState(restoring = false, scanning = true, error = inlineScannerError),
+                                            active = scanActive,
+                                            onBack = {
+                                                scannerOpen = false
+                                                inlineScannerError = null
+                                                close()
+                                            },
+                                            onScanned = { raw ->
+                                                if (UnifiedDeviceCode.identify(raw) == null) {
+                                                    inlineScannerError = "未知设备"
+                                                } else {
+                                                    inlineScannerError = null
+                                                    scannerOpen = false
+                                                    scannerManualProvider = null
+                                                    scannerPayload = raw
+                                                    close()
+                                                }
+                                            },
+                                            recognitionStartAllowed = scanActive,
+                                            onManualScanned = { route ->
+                                                inlineScannerError = null
+                                                scannerOpen = false
+                                                scannerManualProvider = route.provider.name
+                                                scannerPayload = route.code
+                                                close()
+                                            },
+                                        )
+                                    }
+                                }
                                 is Screen.BillDetail -> {
                                     val detailActive = isActive && foreground && backStack.lastOrNull() == screen
                                     LaunchedEffect(screen, detailActive, network.online, billState.needsLogin, billState.restoringSelection) {
@@ -1134,8 +1174,13 @@ private fun MainContent(
                                             // Only leave the page once the camera really opened; otherwise keep a retry.
                                             var scannerFailed by remember(screen) { mutableStateOf(false) }
                                             fun requestScanner() {
-                                                scannerFailed = !openLifeScanner()
-                                                if (!scannerFailed) navigation.close()
+                                                if (externalScannerLauncher == null) {
+                                                    navigation.close()
+                                                    scannerFailed = !openLifeScanner()
+                                                } else {
+                                                    scannerFailed = !openLifeScanner()
+                                                    if (!scannerFailed) navigation.close()
+                                                }
                                             }
                                             LaunchedEffect(screen, isActive, foreground) {
                                                 if (isActive && foreground && backStack.lastOrNull() == screen) requestScanner()
@@ -1193,39 +1238,6 @@ private fun MainContent(
     AvatarEditor(avatarModel, avatarState, collectedMyState.avatar,
         active = isActive && !state.needsLogin && layers.lastOrNull() == Screen.Profile &&
             avatarState.owner == state.username && avatarState.preview == state.preview)
-    if (inlineScannerVisible) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            LifeScannerPage(
-                state = LifeDevicesUiState(restoring = false, scanning = true, error = inlineScannerError),
-                active = true,
-                onBack = {
-                    inlineScannerVisible = false
-                    scannerOpen = false
-                },
-                onScanned = { raw ->
-                    if (UnifiedDeviceCode.identify(raw) == null) {
-                        inlineScannerError = "未知设备"
-                    } else {
-                        inlineScannerVisible = false
-                        scannerOpen = false
-                        scannerManualProvider = null
-                        scannerPayload = raw
-                    }
-                },
-                recognitionStartAllowed = true,
-                onManualScanned = { route ->
-                    inlineScannerVisible = false
-                    scannerOpen = false
-                    scannerManualProvider = route.provider.name
-                    scannerPayload = route.code
-                },
-            )
-        }
-        platformBackHandler(enabled = true) {
-            inlineScannerVisible = false
-            scannerOpen = false
-        }
-    }
 }
 
 @Composable

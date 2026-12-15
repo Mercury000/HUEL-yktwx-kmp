@@ -33,20 +33,27 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mercury.yktwx.platform.PlatformContext
+import com.mercury.yktwx.platform.monotonicMillis
 import com.mercury.yktwx.platform.platformOpenAppSettings
 import com.mercury.yktwx.ui.components.AppTextButton as TextButton
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.autoreleasepool
 import platform.AVFoundation.AVAuthorizationStatusAuthorized
 import platform.AVFoundation.AVAuthorizationStatusNotDetermined
+import platform.AVFoundation.AVCaptureAutoFocusRangeRestrictionNear
 import platform.AVFoundation.AVCaptureConnection
 import platform.AVFoundation.AVCaptureDevice
 import platform.AVFoundation.AVCaptureDeviceInput
+import platform.AVFoundation.AVCaptureFocusModeContinuousAutoFocus
 import platform.AVFoundation.AVCaptureMetadataOutput
 import platform.AVFoundation.AVCaptureMetadataOutputObjectsDelegateProtocol
 import platform.AVFoundation.AVCaptureOutput
 import platform.AVFoundation.AVCaptureSession
+import platform.AVFoundation.AVCaptureSessionPresetHigh
 import platform.AVFoundation.AVCaptureTorchModeOff
 import platform.AVFoundation.AVCaptureTorchModeOn
+import platform.AVFoundation.AVCaptureVideoDataOutput
+import platform.AVFoundation.AVCaptureVideoDataOutputSampleBufferDelegateProtocol
 import platform.AVFoundation.AVCaptureVideoPreviewLayer
 import platform.AVFoundation.AVLayerVideoGravityResizeAspectFill
 import platform.AVFoundation.AVMediaTypeVideo
@@ -54,11 +61,23 @@ import platform.AVFoundation.AVMetadataMachineReadableCodeObject
 import platform.AVFoundation.AVMetadataObjectTypeCode128Code
 import platform.AVFoundation.AVMetadataObjectTypeQRCode
 import platform.AVFoundation.authorizationStatusForMediaType
+import platform.AVFoundation.autoFocusRangeRestriction
+import platform.AVFoundation.focusMode
 import platform.AVFoundation.hasTorch
+import platform.AVFoundation.isAutoFocusRangeRestrictionSupported
+import platform.AVFoundation.isFocusModeSupported
 import platform.AVFoundation.requestAccessForMediaType
 import platform.AVFoundation.torchMode
 import platform.AVFoundation.videoZoomFactor
 import platform.CoreGraphics.CGRectMake
+import platform.CoreImage.CIDetector
+import platform.CoreImage.CIDetectorAccuracy
+import platform.CoreImage.CIDetectorAccuracyHigh
+import platform.CoreImage.CIDetectorTypeQRCode
+import platform.CoreImage.CIImage
+import platform.CoreImage.CIQRCodeFeature
+import platform.CoreMedia.CMSampleBufferGetImageBuffer
+import platform.CoreMedia.CMSampleBufferRef
 import platform.QuartzCore.CATransaction
 import platform.UIKit.UIColor
 import platform.UIKit.UIView
@@ -67,6 +86,7 @@ import platform.darwin.NSObject
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_global_queue
 import platform.darwin.dispatch_get_main_queue
+import platform.darwin.dispatch_queue_create
 import top.yukonga.miuix.kmp.basic.Text
 
 @OptIn(ExperimentalForeignApi::class)
@@ -75,6 +95,7 @@ private class CameraPreviewView(
 ) : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
     init {
         backgroundColor = UIColor.blackColor
+        setUserInteractionEnabled(false)
         previewLayer.videoGravity = AVLayerVideoGravityResizeAspectFill
         layer.addSublayer(previewLayer)
     }
@@ -112,9 +133,34 @@ internal actual fun DeviceScanner(
     var flashAvailable by remember { mutableStateOf<Boolean?>(null) }
     var captureDevice by remember { mutableStateOf<AVCaptureDevice?>(null) }
     var configured by remember { mutableStateOf(false) }
-    var delivered by remember(active, attempt) { mutableStateOf(false) }
     val session = remember { AVCaptureSession() }
     val sessionQueue = remember { dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT.toLong(), 0u) }
+    val videoQueue = remember { dispatch_queue_create("com.mercury.yktwx.scanner.video", null) }
+    val qrDetector = remember {
+        CIDetector.detectorOfType(
+            type = CIDetectorTypeQRCode,
+            context = null,
+            options = mapOf<Any?, Any?>(CIDetectorAccuracy to CIDetectorAccuracyHigh),
+        )
+    }
+    val deliveryState = remember(active, attempt) {
+        object {
+            var lastValue: String? = null
+            var lastDeliveredAt: Long = 0L
+            var lastFrameDecodeAt: Long = 0L
+        }
+    }
+
+    fun deliverCandidate(raw: String) {
+        if (!currentAllowed.value) return
+        val value = raw.trim()
+        if (value.isEmpty()) return
+        val now = monotonicMillis()
+        if (deliveryState.lastValue == value && now - deliveryState.lastDeliveredAt < 1_200L) return
+        deliveryState.lastValue = value
+        deliveryState.lastDeliveredAt = now
+        currentOnScanned.value(value)
+    }
 
     val delegate = remember {
         object : NSObject(), AVCaptureMetadataOutputObjectsDelegateProtocol {
@@ -123,14 +169,42 @@ internal actual fun DeviceScanner(
                 didOutputMetadataObjects: List<*>,
                 fromConnection: AVCaptureConnection,
             ) {
-                if (!currentAllowed.value || delivered) return
+                if (!currentAllowed.value) return
                 val value = didOutputMetadataObjects
                     .filterIsInstance<AVMetadataMachineReadableCodeObject>()
                     .firstOrNull { !it.stringValue.isNullOrBlank() }
                     ?.stringValue
                 if (value != null) {
-                    delivered = true
-                    currentOnScanned.value(value)
+                    deliverCandidate(value)
+                }
+            }
+        }
+    }
+
+    val videoDelegate = remember {
+        object : NSObject(), AVCaptureVideoDataOutputSampleBufferDelegateProtocol {
+            override fun captureOutput(
+                output: AVCaptureOutput,
+                didOutputSampleBuffer: CMSampleBufferRef?,
+                fromConnection: AVCaptureConnection,
+            ) {
+                if (!currentAllowed.value || didOutputSampleBuffer == null) return
+                val detector = qrDetector ?: return
+                val now = monotonicMillis()
+                if (now - deliveryState.lastFrameDecodeAt < 200L) return
+                deliveryState.lastFrameDecodeAt = now
+                val decoded = autoreleasepool {
+                    val pixelBuffer = CMSampleBufferGetImageBuffer(didOutputSampleBuffer) ?: return@autoreleasepool null
+                    val image = CIImage.imageWithCVPixelBuffer(pixelBuffer)
+                    detector.featuresInImage(image)
+                        .filterIsInstance<CIQRCodeFeature>()
+                        .firstOrNull { !it.messageString.isNullOrBlank() }
+                        ?.messageString
+                }
+                if (decoded != null) {
+                    dispatch_async(dispatch_get_main_queue()) {
+                        deliverCandidate(decoded)
+                    }
                 }
             }
         }
@@ -192,17 +266,44 @@ internal actual fun DeviceScanner(
                     val setupOk = runCatching {
                         val device = AVCaptureDevice.defaultDeviceWithMediaType(AVMediaTypeVideo)
                             ?: return@runCatching false
+                        if (device.lockForConfiguration(null)) {
+                            if (device.isFocusModeSupported(AVCaptureFocusModeContinuousAutoFocus)) {
+                                device.focusMode = AVCaptureFocusModeContinuousAutoFocus
+                            }
+                            if (device.isAutoFocusRangeRestrictionSupported()) {
+                                device.autoFocusRangeRestriction = AVCaptureAutoFocusRangeRestrictionNear
+                            }
+                            device.unlockForConfiguration()
+                        }
                         val input = AVCaptureDeviceInput.deviceInputWithDevice(device, error = null)
                             ?: return@runCatching false
                         session.beginConfiguration()
-                        if (session.canAddInput(input)) session.addInput(input)
-                        val output = AVCaptureMetadataOutput()
-                        if (session.canAddOutput(output)) {
-                            session.addOutput(output)
-                            output.setMetadataObjectsDelegate(delegate, queue = dispatch_get_main_queue())
-                            output.metadataObjectTypes = listOf(AVMetadataObjectTypeQRCode, AVMetadataObjectTypeCode128Code)
+                        try {
+                            if (session.canSetSessionPreset(AVCaptureSessionPresetHigh)) {
+                                session.sessionPreset = AVCaptureSessionPresetHigh
+                            }
+                            if (session.canAddInput(input)) session.addInput(input)
+                            val output = AVCaptureMetadataOutput()
+                            if (session.canAddOutput(output)) {
+                                session.addOutput(output)
+                                output.setMetadataObjectsDelegate(delegate, queue = dispatch_get_main_queue())
+                                val available = output.availableMetadataObjectTypes
+                                val supported = listOf(AVMetadataObjectTypeQRCode, AVMetadataObjectTypeCode128Code)
+                                    .filter { it in available }
+                                if (supported.isNotEmpty()) {
+                                    output.metadataObjectTypes = supported
+                                }
+                            }
+                            val videoOutput = AVCaptureVideoDataOutput().apply {
+                                alwaysDiscardsLateVideoFrames = true
+                                setSampleBufferDelegate(videoDelegate, queue = videoQueue)
+                            }
+                            if (session.canAddOutput(videoOutput)) {
+                                session.addOutput(videoOutput)
+                            }
+                        } finally {
+                            session.commitConfiguration()
                         }
-                        session.commitConfiguration()
                         val hasTorch = device.hasTorch
                         dispatch_async(dispatch_get_main_queue()) {
                             captureDevice = device

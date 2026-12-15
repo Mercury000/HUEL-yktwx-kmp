@@ -35,7 +35,9 @@ class AppNavigationViewModel constructor(handle: SavedStateHandle) : ViewModel()
         if (binding == (owner to preview) && this.generation == generation) return
         val renewed = this.generation != null && this.generation != generation
         val snapshot = saved.bind(owner, preview, renewed)
-        val routes = snapshot?.routes ?: listOf(AppRoute.Main)
+        val routes = (snapshot?.routes ?: listOf(AppRoute.Main))
+            .filterNot { it == AppRoute.Scanner }
+            .ifEmpty { listOf(AppRoute.Main) }
         val restoredLifeRoute = routes.lastOrNull() as? AppRoute.LifeDevice
         binding = owner to preview; this.generation = generation
         // Set the origin before the stack changes so the restored entry is built with the

@@ -142,6 +142,7 @@ private fun IosRootHost(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> {
+                    applyWindowInterfaceStyle(settings.themeMode.value)
                     alipayAvailability.refreshOnMain()
                     if (businessAllowed()) startBusiness()
                 }

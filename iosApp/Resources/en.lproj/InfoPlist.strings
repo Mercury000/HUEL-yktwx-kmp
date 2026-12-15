@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "财小通";
+"NSCameraUsageDescription" = "Used to scan campus device and bike QR codes";
+"NSLocationWhenInUseUsageDescription" = "Used to get your current location for nearby Hellobike bikes and parking spots";
+"NSPhotoLibraryUsageDescription" = "Used to select a local photo as your profile avatar";

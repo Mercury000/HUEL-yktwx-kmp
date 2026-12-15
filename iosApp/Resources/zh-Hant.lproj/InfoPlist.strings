@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "財小通";
+"NSCameraUsageDescription" = "用於掃描校園生活設備及共享單車二維碼";
+"NSLocationWhenInUseUsageDescription" = "用於獲取當前位置以查詢附近哈囉單車與停車點";
+"NSPhotoLibraryUsageDescription" = "用於選擇本地圖片作為個人頭像";

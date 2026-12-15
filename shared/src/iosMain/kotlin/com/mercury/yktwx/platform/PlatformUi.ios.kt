@@ -149,7 +149,7 @@ actual fun platformScreenBrightness(boost: Boolean) {
         val screen = UIScreen.mainScreen
         val previous = screen.brightness
         if (boost) {
-            screen.brightness = 0.85
+            screen.brightness = maxOf(previous, 0.85)
         }
         onDispose {
             if (boost) {

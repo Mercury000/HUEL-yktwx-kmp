@@ -6,12 +6,11 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.useContents
 import kotlinx.cinterop.usePinned
+import platform.CoreGraphics.CGAffineTransformMakeScale
 import platform.CoreGraphics.CGContextSetInterpolationQuality
-import platform.CoreGraphics.CGImageRelease
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGSizeMake
 import platform.CoreGraphics.kCGInterpolationNone
-import platform.CoreImage.CIContext
 import platform.CoreImage.CIFilter
 import platform.CoreImage.filterWithName
 import platform.Foundation.NSData
@@ -52,6 +51,7 @@ internal actual fun renderPaymentCodeBitmap(
     val targetW = width.toDouble().coerceAtLeast(1.0)
     val targetH = height.toDouble().coerceAtLeast(1.0)
     val extentW = output.extent.useContents { size.width }.coerceAtLeast(1.0)
+    val extentH = output.extent.useContents { size.height }.coerceAtLeast(1.0)
     val (drawX, drawY, drawW, drawH) = when (format) {
         PaymentCodeFormat.QR_CODE -> {
             val side = min(targetW, targetH)
@@ -64,24 +64,20 @@ internal actual fun renderPaymentCodeBitmap(
             listOf(marginX, 0.0, (targetW - marginX * 2.0).coerceAtLeast(1.0), targetH)
         }
     }
-    val cgImage = CIContext.context().createCGImage(output, fromRect = output.extent) ?: return null
+    val scaled = output.imageByApplyingTransform(CGAffineTransformMakeScale(drawW / extentW, drawH / extentH))
+    val uiImage = UIImage.imageWithCIImage(scaled)
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(targetW, targetH), true, 1.0)
     val rendered = try {
-        val uiImage = UIImage.imageWithCGImage(cgImage)
-        UIGraphicsBeginImageContextWithOptions(CGSizeMake(targetW, targetH), true, 1.0)
-        try {
-            val ctx = UIGraphicsGetCurrentContext()
-            UIColor.whiteColor.setFill()
-            UIRectFill(CGRectMake(0.0, 0.0, targetW, targetH))
-            if (ctx != null) {
-                CGContextSetInterpolationQuality(ctx, kCGInterpolationNone)
-            }
-            uiImage.drawInRect(CGRectMake(drawX, drawY, drawW, drawH))
-            UIGraphicsGetImageFromCurrentImageContext()
-        } finally {
-            UIGraphicsEndImageContext()
+        val ctx = UIGraphicsGetCurrentContext()
+        UIColor.whiteColor.setFill()
+        UIRectFill(CGRectMake(0.0, 0.0, targetW, targetH))
+        if (ctx != null) {
+            CGContextSetInterpolationQuality(ctx, kCGInterpolationNone)
         }
+        uiImage.drawInRect(CGRectMake(drawX, drawY, drawW, drawH))
+        UIGraphicsGetImageFromCurrentImageContext()
     } finally {
-        CGImageRelease(cgImage)
+        UIGraphicsEndImageContext()
     } ?: return null
     val pngData: NSData = UIImagePNGRepresentation(rendered) ?: return null
     val bytes = ByteArray(pngData.length.toInt())

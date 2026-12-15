@@ -36,6 +36,12 @@ private class IosHellobikeLocation : HellobikeLocationService {
         withTimeoutOrNull(20_000L) {
             suspendCancellableCoroutine { continuation ->
                 var retainedDelegate: CLLocationManagerDelegateProtocol? = null
+                var locationRequested = false
+                fun requestOnce() {
+                    if (locationRequested) return
+                    locationRequested = true
+                    manager.requestLocation()
+                }
                 fun release() {
                     manager.stopUpdatingLocation()
                     manager.delegate = null
@@ -48,7 +54,7 @@ private class IosHellobikeLocation : HellobikeLocationService {
                             release()
                             if (continuation.isActive) continuation.resumeWithException(HellobikeLocationPermissionRequired())
                         } else if (updated == kCLAuthorizationStatusAuthorizedWhenInUse || updated == kCLAuthorizationStatusAuthorizedAlways) {
-                            manager.requestLocation()
+                            requestOnce()
                         }
                     }
 
@@ -79,7 +85,7 @@ private class IosHellobikeLocation : HellobikeLocationService {
                 if (status == kCLAuthorizationStatusNotDetermined) {
                     manager.requestWhenInUseAuthorization()
                 } else {
-                    manager.requestLocation()
+                    requestOnce()
                 }
             }
         } ?: throw HellobikeException("手机未返回位置或获取位置超时")

@@ -281,5 +281,5 @@ actual fun decodeImageBitmap(bytes: ByteArray, maxDimension: Int?): ImageBitmap?
 
 actual fun platformLog(tag: String, message: String, throwable: Throwable?) {
     val suffix = throwable?.let { " | ${it.message}" }.orEmpty()
-    NSLog("[$tag] $message$suffix")
+    NSLog("%@", "[$tag] $message$suffix")
 }

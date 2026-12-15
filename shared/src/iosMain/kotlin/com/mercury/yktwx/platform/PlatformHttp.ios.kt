@@ -40,14 +40,15 @@ private class IosAppHttpClients : AppHttpClients {
         }
     }
 
-    override val service: HttpTransport = KtorIosTransport(buildClient(15.0, retryable = false), timeoutSeconds = 30)
-    override val publicRead: HttpTransport = KtorIosTransport(buildClient(15.0, retryable = true), timeoutSeconds = 30)
-    override val update: HttpTransport = KtorIosTransport(buildClient(10.0, retryable = true), timeoutSeconds = 60)
+    override val service: HttpTransport = KtorIosTransport(buildClient(15.0, retryable = false), timeoutSeconds = 30, serviceMode = true)
+    override val publicRead: HttpTransport = KtorIosTransport(buildClient(15.0, retryable = true), timeoutSeconds = 30, serviceMode = false)
+    override val update: HttpTransport = KtorIosTransport(buildClient(10.0, retryable = true), timeoutSeconds = 60, serviceMode = false)
 }
 
 private class KtorIosTransport(
     private val client: HttpClient,
     private val timeoutSeconds: Int,
+    private val serviceMode: Boolean,
 ) : HttpTransport {
     override suspend fun execute(request: HttpRequest): HttpResponse {
         val parsed = ParsedUrl.parse(request.url)
@@ -84,12 +85,29 @@ private class KtorIosTransport(
                     response.headers.forEach { key, values ->
                         values.firstOrNull()?.let { headerMap[key] = it }
                     }
-                    HttpResponse(response.status.value, bytes, headerMap)
+                    val status = response.status.value
+                    if (serviceMode) {
+                        if (status == 421) {
+                            throw PlatformIoException("Misdirected service request (HTTP 421)")
+                        }
+                        if (status == 503) {
+                            headerMap.keys.filter { it.equals("Retry-After", ignoreCase = true) }.forEach { headerMap.remove(it) }
+                        }
+                    } else if (status == 408 || status == 503) {
+                        val retryKey = headerMap.keys.firstOrNull { it.equals("Retry-After", ignoreCase = true) }
+                        val delayValue = retryKey?.let { headerMap[it] }
+                        if (!delayValue.isNullOrEmpty() && delayValue.all { it in '0'..'9' } && delayValue.toIntOrNull() == null) {
+                            headerMap[retryKey] = Int.MAX_VALUE.toString()
+                        }
+                    }
+                    HttpResponse(status, bytes, headerMap)
                 }
             }
         } catch (cancelled: CancellationException) {
             currentCoroutineContext().ensureActive()
             throw PlatformIoException("timeout", cancelled)
+        } catch (io: PlatformIoException) {
+            throw io
         } catch (error: Exception) {
             throw PlatformIoException(error.message, error)
         }

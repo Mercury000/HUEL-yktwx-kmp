@@ -38,6 +38,7 @@ import com.mercury.yktwx.platform.platformOpenAppSettings
 import com.mercury.yktwx.ui.components.AppTextButton as TextButton
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.autoreleasepool
+import kotlinx.coroutines.delay
 import platform.AVFoundation.AVAuthorizationStatusAuthorized
 import platform.AVFoundation.AVAuthorizationStatusNotDetermined
 import platform.AVFoundation.AVCaptureAutoFocusRangeRestrictionNear
@@ -79,6 +80,8 @@ import platform.CoreImage.CIImage
 import platform.CoreImage.CIQRCodeFeature
 import platform.CoreMedia.CMSampleBufferGetImageBuffer
 import platform.CoreMedia.CMSampleBufferRef
+import platform.CoreVideo.kCVPixelFormatType_32BGRA
+import platform.Foundation.NSNumber
 import platform.QuartzCore.CATransaction
 import platform.UIKit.UIColor
 import platform.UIKit.UIView
@@ -92,6 +95,7 @@ import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 import platform.darwin.dispatch_queue_create
 import top.yukonga.miuix.kmp.basic.Text
+import kotlin.concurrent.Volatile
 
 @OptIn(ExperimentalForeignApi::class)
 private class CameraPreviewView(
@@ -158,7 +162,13 @@ internal actual fun DeviceScanner(
             var lastValue: String? = null
             var lastDeliveredAt: Long = 0L
             var lastFrameDecodeAt: Long = 0L
+            @Volatile
+            var recognitionAllowed: Boolean = recognitionStartAllowed
         }
+    }
+
+    LaunchedEffect(recognitionStartAllowed) {
+        deliveryState.recognitionAllowed = recognitionStartAllowed
     }
 
     LaunchedEffect(active, attempt) {
@@ -172,7 +182,7 @@ internal actual fun DeviceScanner(
         val value = raw.trim()
         if (value.isEmpty()) return
         val now = monotonicMillis()
-        if (deliveryState.lastValue == value && now - deliveryState.lastDeliveredAt < 1_200L) return
+        if (deliveryState.lastValue == value && now - deliveryState.lastDeliveredAt < 2_000L) return
         deliveryState.lastValue = value
         deliveryState.lastDeliveredAt = now
         currentOnScanned.value(value)
@@ -204,17 +214,16 @@ internal actual fun DeviceScanner(
                 didOutputSampleBuffer: CMSampleBufferRef?,
                 fromConnection: AVCaptureConnection,
             ) {
-                if (!currentAllowed.value || didOutputSampleBuffer == null) return
+                if (!deliveryState.recognitionAllowed || didOutputSampleBuffer == null) return
                 val now = monotonicMillis()
                 if (now - deliveryState.lastFrameDecodeAt < 180L) return
                 deliveryState.lastFrameDecodeAt = now
                 val decoded = autoreleasepool {
                     val pixelBuffer = CMSampleBufferGetImageBuffer(didOutputSampleBuffer) ?: return@autoreleasepool null
-                    val orientedImage = CIImage.imageWithCVPixelBuffer(pixelBuffer).imageByApplyingOrientation(6)
                     val visionResult = runCatching {
                         val request = VNDetectBarcodesRequest()
                         request.symbologies = listOf(VNBarcodeSymbologyQR, VNBarcodeSymbologyCode128)
-                        val handler = VNImageRequestHandler(orientedImage, emptyMap<Any?, Any>())
+                        val handler = VNImageRequestHandler(cVPixelBuffer = pixelBuffer, options = emptyMap<Any?, Any>())
                         if (handler.performRequests(listOf(request), error = null)) {
                             request.results
                                 ?.filterIsInstance<VNBarcodeObservation>()
@@ -225,9 +234,16 @@ internal actual fun DeviceScanner(
                         }
                     }.getOrNull()
                     if (visionResult != null) return@autoreleasepool visionResult
-                    qrDetector?.featuresInImage(orientedImage)
-                        ?.filterIsInstance<CIQRCodeFeature>()
-                        ?.firstOrNull { !it.messageString.isNullOrBlank() }
+                    val detector = qrDetector ?: return@autoreleasepool null
+                    val rawImage = CIImage.imageWithCVPixelBuffer(pixelBuffer)
+                    val rawResult = detector.featuresInImage(rawImage)
+                        .filterIsInstance<CIQRCodeFeature>()
+                        .firstOrNull { !it.messageString.isNullOrBlank() }
+                        ?.messageString
+                    if (rawResult != null) return@autoreleasepool rawResult
+                    detector.featuresInImage(rawImage.imageByApplyingOrientation(6))
+                        .filterIsInstance<CIQRCodeFeature>()
+                        .firstOrNull { !it.messageString.isNullOrBlank() }
                         ?.messageString
                 }
                 if (decoded != null) {
@@ -267,6 +283,15 @@ internal actual fun DeviceScanner(
     }
 
     val cameraActive = granted && active && resumed
+
+    LaunchedEffect(cameraActive, attempt, previewReady, cameraError) {
+        if (cameraActive && !previewReady && cameraError == null) {
+            delay(8_000L)
+            if (!previewReady && cameraError == null) {
+                cameraError = "相机启动超时，请重试或输入设备编号"
+            }
+        }
+    }
 
     fun applyZoom(targetFactor: Double) {
         val device = captureDevice ?: return
@@ -329,6 +354,13 @@ internal actual fun DeviceScanner(
                             }
                             val videoOutput = AVCaptureVideoDataOutput().apply {
                                 alwaysDiscardsLateVideoFrames = true
+                                val bgra = kCVPixelFormatType_32BGRA.toInt()
+                                val supportsBgra = availableVideoCVPixelFormatTypes.any {
+                                    ((it as? NSNumber)?.intValue ?: (it as? Number)?.toInt()) == bgra
+                                }
+                                if (supportsBgra) {
+                                    videoSettings = mapOf<Any?, Any?>("PixelFormatType" to bgra)
+                                }
                                 setSampleBufferDelegate(videoDelegate, queue = videoQueue)
                             }
                             if (session.canAddOutput(videoOutput)) {
@@ -349,7 +381,7 @@ internal actual fun DeviceScanner(
                     }.getOrDefault(false)
                     if (!setupOk) {
                         dispatch_async(dispatch_get_main_queue()) {
-                            cameraError = "当前设备未检测到可用摄像头"
+                            cameraError = "相机暂不可用，请输入设备编号"
                             flashAvailable = false
                             previewReady = false
                         }
@@ -402,7 +434,7 @@ internal actual fun DeviceScanner(
                         },
                         onQuickZoom = {
                             val current = captureDevice?.videoZoomFactor ?: 1.0
-                            applyZoom(if (current > 1.5) 1.0 else 2.5)
+                            applyZoom(if (current > 1.05) 1.0 else 2.0)
                         },
                     ),
                 )

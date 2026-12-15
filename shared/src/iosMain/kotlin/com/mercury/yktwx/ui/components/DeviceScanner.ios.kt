@@ -70,6 +70,7 @@ import platform.AVFoundation.requestAccessForMediaType
 import platform.AVFoundation.torchMode
 import platform.AVFoundation.videoZoomFactor
 import platform.CoreGraphics.CGRectMake
+import platform.CoreImage.CIContext
 import platform.CoreImage.CIDetector
 import platform.CoreImage.CIDetectorAccuracy
 import platform.CoreImage.CIDetectorAccuracyHigh
@@ -81,10 +82,13 @@ import platform.CoreMedia.CMSampleBufferRef
 import platform.QuartzCore.CATransaction
 import platform.UIKit.UIColor
 import platform.UIKit.UIView
-import platform.darwin.DISPATCH_QUEUE_PRIORITY_DEFAULT
+import platform.Vision.VNBarcodeObservation
+import platform.Vision.VNBarcodeSymbologyCode128
+import platform.Vision.VNBarcodeSymbologyQR
+import platform.Vision.VNDetectBarcodesRequest
+import platform.Vision.VNImageRequestHandler
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
-import platform.darwin.dispatch_get_global_queue
 import platform.darwin.dispatch_get_main_queue
 import platform.darwin.dispatch_queue_create
 import top.yukonga.miuix.kmp.basic.Text
@@ -132,23 +136,35 @@ internal actual fun DeviceScanner(
     var cameraError by remember { mutableStateOf<String?>(null) }
     var flashAvailable by remember { mutableStateOf<Boolean?>(null) }
     var captureDevice by remember { mutableStateOf<AVCaptureDevice?>(null) }
-    var configured by remember { mutableStateOf(false) }
     val session = remember { AVCaptureSession() }
-    val sessionQueue = remember { dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT.toLong(), 0u) }
+    val sessionQueue = remember { dispatch_queue_create("com.mercury.yktwx.scanner.session", null) }
     val videoQueue = remember { dispatch_queue_create("com.mercury.yktwx.scanner.video", null) }
+    val sessionHolder = remember {
+        object {
+            var configured: Boolean = false
+            var metadataOutput: AVCaptureMetadataOutput? = null
+        }
+    }
+    val ciContext = remember { CIContext.context() }
     val qrDetector = remember {
         CIDetector.detectorOfType(
             type = CIDetectorTypeQRCode,
-            context = null,
+            context = ciContext,
             options = mapOf<Any?, Any?>(CIDetectorAccuracy to CIDetectorAccuracyHigh),
         )
     }
-    val deliveryState = remember(active, attempt) {
+    val deliveryState = remember {
         object {
             var lastValue: String? = null
             var lastDeliveredAt: Long = 0L
             var lastFrameDecodeAt: Long = 0L
         }
+    }
+
+    LaunchedEffect(active, attempt) {
+        deliveryState.lastValue = null
+        deliveryState.lastDeliveredAt = 0L
+        deliveryState.lastFrameDecodeAt = 0L
     }
 
     fun deliverCandidate(raw: String) {
@@ -189,16 +205,29 @@ internal actual fun DeviceScanner(
                 fromConnection: AVCaptureConnection,
             ) {
                 if (!currentAllowed.value || didOutputSampleBuffer == null) return
-                val detector = qrDetector ?: return
                 val now = monotonicMillis()
-                if (now - deliveryState.lastFrameDecodeAt < 200L) return
+                if (now - deliveryState.lastFrameDecodeAt < 180L) return
                 deliveryState.lastFrameDecodeAt = now
                 val decoded = autoreleasepool {
                     val pixelBuffer = CMSampleBufferGetImageBuffer(didOutputSampleBuffer) ?: return@autoreleasepool null
-                    val image = CIImage.imageWithCVPixelBuffer(pixelBuffer)
-                    detector.featuresInImage(image)
-                        .filterIsInstance<CIQRCodeFeature>()
-                        .firstOrNull { !it.messageString.isNullOrBlank() }
+                    val orientedImage = CIImage.imageWithCVPixelBuffer(pixelBuffer).imageByApplyingOrientation(6)
+                    val visionResult = runCatching {
+                        val request = VNDetectBarcodesRequest()
+                        request.symbologies = listOf(VNBarcodeSymbologyQR, VNBarcodeSymbologyCode128)
+                        val handler = VNImageRequestHandler(orientedImage, emptyMap<Any?, Any>())
+                        if (handler.performRequests(listOf(request), error = null)) {
+                            request.results
+                                ?.filterIsInstance<VNBarcodeObservation>()
+                                ?.firstOrNull { !it.payloadStringValue.isNullOrBlank() }
+                                ?.payloadStringValue
+                        } else {
+                            null
+                        }
+                    }.getOrNull()
+                    if (visionResult != null) return@autoreleasepool visionResult
+                    qrDetector?.featuresInImage(orientedImage)
+                        ?.filterIsInstance<CIQRCodeFeature>()
+                        ?.firstOrNull { !it.messageString.isNullOrBlank() }
                         ?.messageString
                 }
                 if (decoded != null) {
@@ -262,7 +291,15 @@ internal actual fun DeviceScanner(
         if (cameraActive) {
             cameraError = null
             dispatch_async(sessionQueue) {
-                if (!configured) {
+                fun configureMetadataTypes(meta: AVCaptureMetadataOutput) {
+                    val wanted = listOf(AVMetadataObjectTypeQRCode, AVMetadataObjectTypeCode128Code)
+                    val available = meta.availableMetadataObjectTypes
+                    val supported = wanted.filter { it in available }
+                    runCatching {
+                        meta.metadataObjectTypes = if (supported.isNotEmpty()) supported else wanted
+                    }
+                }
+                if (!sessionHolder.configured) {
                     val setupOk = runCatching {
                         val device = AVCaptureDevice.defaultDeviceWithMediaType(AVMediaTypeVideo)
                             ?: return@runCatching false
@@ -277,6 +314,7 @@ internal actual fun DeviceScanner(
                         }
                         val input = AVCaptureDeviceInput.deviceInputWithDevice(device, error = null)
                             ?: return@runCatching false
+                        var createdMeta: AVCaptureMetadataOutput? = null
                         session.beginConfiguration()
                         try {
                             if (session.canSetSessionPreset(AVCaptureSessionPresetHigh)) {
@@ -287,12 +325,7 @@ internal actual fun DeviceScanner(
                             if (session.canAddOutput(output)) {
                                 session.addOutput(output)
                                 output.setMetadataObjectsDelegate(delegate, queue = dispatch_get_main_queue())
-                                val available = output.availableMetadataObjectTypes
-                                val supported = listOf(AVMetadataObjectTypeQRCode, AVMetadataObjectTypeCode128Code)
-                                    .filter { it in available }
-                                if (supported.isNotEmpty()) {
-                                    output.metadataObjectTypes = supported
-                                }
+                                createdMeta = output
                             }
                             val videoOutput = AVCaptureVideoDataOutput().apply {
                                 alwaysDiscardsLateVideoFrames = true
@@ -304,11 +337,13 @@ internal actual fun DeviceScanner(
                         } finally {
                             session.commitConfiguration()
                         }
+                        createdMeta?.let { configureMetadataTypes(it) }
+                        sessionHolder.metadataOutput = createdMeta
+                        sessionHolder.configured = true
                         val hasTorch = device.hasTorch
                         dispatch_async(dispatch_get_main_queue()) {
                             captureDevice = device
                             flashAvailable = hasTorch
-                            configured = true
                         }
                         true
                     }.getOrDefault(false)
@@ -323,6 +358,11 @@ internal actual fun DeviceScanner(
                 }
                 if (!session.isRunning()) {
                     session.startRunning()
+                }
+                sessionHolder.metadataOutput?.let { meta ->
+                    if (meta.metadataObjectTypes.isNullOrEmpty()) {
+                        configureMetadataTypes(meta)
+                    }
                 }
                 dispatch_async(dispatch_get_main_queue()) {
                     previewReady = session.isRunning()
